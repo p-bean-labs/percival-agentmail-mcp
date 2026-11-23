@@ -200,6 +200,8 @@ and four mutations:
 - Updated transitive `dnspython` to 2.9.1 after the Stage-2 candidate scan
   identified CVE-2026-114605 in 2.8.0; 2.9.0 introduced a 16-hop bound for
   DNS compression-pointer decompression.
+- Updated transitive `dnspython` to 2.9.2 after the 0.5.0 image scan
+  identified CVE-2026-128089 in 2.9.1.
 - Omitted inbox identifiers from startup logs and removed traceback details
   from unexpected startup transport failures.
 - Forwarded Compose service arguments to the executable, enabling the
