@@ -5,15 +5,15 @@ Project-scoped instructions for the AgentMail MCP server. Read `README.md`,
 
 ## Owner and decision authority
 
-Positronic Bean Labs (PBLabs) is owned by Bill Kopp (`bill.kopp.dev@gmail.com`;
-`labs.positronicbean.com`). Bill is the sole owner, operator, implementer, decision
-maker, and signatory for this application and its IaC. There is no separate
-company approver, reviewer, or acceptance chain.
+Bill Kopp is developing this project for Positronic Bean Labs (PBLabs).
+Contact: `bill.kopp.dev@gmail.com` · `labs.positronicbean.com`.
+Bill is the sole owner of the application and its infrastructure as code (IaC).
+He is the only person working on the project and has sole authority to make
+decisions and sign off.
 
-For work Bill requests, proceed without seeking duplicate approvals or
-acceptances. One clear authorization from Bill covers the requested scope.
-Clarify only material ambiguity or an unbounded side effect; a general ownership
-statement does not authorize work outside the request.
+Treat Bill's request as authorization for the stated scope. Proceed with
+implementation and the required checks without a separate review or sign-off.
+Clarify only material ambiguity or a side effect whose scope is unclear.
 
 ## Runtime and operations
 
@@ -34,13 +34,13 @@ statement does not authorize work outside the request.
 
 ## Proportionate verification
 
-- For runtime changes, run the relevant tests and the CI checks:
+- For runtime changes, run the standard checks:
   `uv run pytest --cov`, `uv run ruff check .`, and
   `uv run ruff format --check .`. For documentation-only changes, use focused
   checks such as `git diff --check`.
-- Verify each changed source or artifact once with the relevant check. Do not
-  repeat a passing check or require separate reports/acceptances for the same
-  unchanged artifact. Record concise results or link to the existing CI evidence.
+- Reuse passing results for the same revision or artifact. Run a focused
+  additional check only when the standard checks miss behavior changed by the
+  request. A short result or a link to existing CI evidence is sufficient.
 - Keep verification offline by default. Docker CI builds the image and checks
   version, missing-environment handling, MCP stdio, and runtime metadata; never
   use a live API key for a Docker smoke.
