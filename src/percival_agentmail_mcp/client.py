@@ -211,8 +211,9 @@ class AgentMailClientWrapper:
         A previous fix stopped one level too shallow (closing
         ``AsyncHttpClient``, which has no ``aclose``) — it silently
         no-op'd instead of crashing, so the underlying connection was
-        never actually released. Verified against agentmail-sdk 0.5.x
-        by walking the live object graph.
+        never actually released. The path was walked against
+        agentmail-sdk 0.5.x and re-verified against the pinned
+        agentmail-sdk 2.0.26; the private nesting is unchanged.
         """
         client_wrapper = getattr(self.client, "_client_wrapper", None)
         if client_wrapper is None:

@@ -1,17 +1,19 @@
-"""Tests for the metadata-wrapped-call resilience in mail_update_inbox.
+"""Tests for ``metadata`` support in ``mail_update_inbox``.
 
-Older 0.5.x wheels of the AgentMail SDK do not accept the ``metadata``
-kwarg on ``inboxes.update`` and raise ``TypeError: got an unexpected
-keyword argument 'metadata'``. We catch that TypeError inside the
-handler and translate it into an actionable ValueError so the LLM
-sees a useful diagnosis instead of a traceback.
+The AgentMail SDK pinned in ``uv.lock`` (2.0.26) exposes the ``metadata``
+kwarg on ``inboxes.update``. These tests drive the **real** SDK against a
+simulated HTTP endpoint and assert the JSON body that actually reaches the
+wire.
 
-Both the success path (respx-on-real-SDK) and the "TypeError at
-runtime" path are exercised here.
+The suite used to carry a compatibility shim that translated a
+``TypeError: got an unexpected keyword argument 'metadata'`` (raised by
+0.5.x wheels) into an actionable ``ValueError``. That shim is gone, so the
+assertions here are strict: the PATCH must succeed and must carry exactly
+the requested fields.
 """
 
 import json
-from unittest.mock import MagicMock
+from collections.abc import Awaitable, Callable
 
 import pytest
 import respx
@@ -23,6 +25,20 @@ from percival_agentmail_mcp.lifespan import LifespanContext
 from percival_agentmail_mcp.tools import register_tools
 from tests.conftest import _FakeMCPContext
 
+# A complete, provider-shaped inbox. ``Inbox`` requires ``pod_id``,
+# ``inbox_id``, ``email``, ``created_at`` and ``updated_at``; the SDK
+# parses the response strictly, so a partial payload would fail
+# validation instead of exercising the success path.
+INBOX_PAYLOAD = {
+    "pod_id": "pod_1",
+    "inbox_id": "agent@agentmail.to",
+    "email": "agent@agentmail.to",
+    "display_name": "Test Agent",
+    "metadata": {"team": "ops"},
+    "created_at": "2026-01-01T00:00:00Z",
+    "updated_at": "2026-01-02T00:00:00Z",
+}
+
 
 def _make_fake_lifespan_context() -> LifespanContext:
     """Build a LifespanContext with a real wrapper (real underlying SDK)."""
@@ -31,86 +47,95 @@ def _make_fake_lifespan_context() -> LifespanContext:
     return LifespanContext(client=wrapper, config=config)
 
 
+def _tool_fn() -> Callable[..., Awaitable[str]]:
+    """Return the ``mail_update_inbox`` handler from a real FastMCP server."""
+    server = FastMCP("test-metadata-passthrough")
+    register_tools(server)
+    return server._tool_manager._tools["mail_update_inbox"].fn
+
+
 @pytest.mark.asyncio
 async def test_metadata_passthrough_when_sdk_supports_it() -> None:
-    """When the installed SDK supports metadata, the handler forwards it.
+    """The installed SDK forwards ``metadata`` in the PATCH body.
 
-    Verified by hitting the AgentMail API via respx with the real SDK.
+    Verified against the real SDK through respx: the request must reach
+    the upstream and the body must contain exactly ``metadata``.
     """
     wrapper = _make_fake_lifespan_context()
     mock_ctx = _FakeMCPContext(wrapper)
 
-    with respx.mock(base_url="https://api.agentmail.to", assert_all_called=False) as rmock:
-        route = rmock.patch(url__regex=r"/v0/inboxes/[^/]+$").respond(200, json={"inbox_id": "agent@agentmail.to"})
+    with respx.mock(base_url="https://api.agentmail.to") as rmock:
+        route = rmock.patch(url__regex=r"/v0/inboxes/[^/]+$").respond(200, json=INBOX_PAYLOAD)
 
-        server = FastMCP("test-new-sdk")
-        register_tools(server)
-        tool = server._tool_manager._tools["mail_update_inbox"].fn
+        tool = _tool_fn()
+        result = await tool(mock_ctx, metadata={"team": "ops"})
 
+        assert route.call_count == 1
+        request = route.calls[0].request
+        assert request.method == "PATCH"
+        body = json.loads(request.content.decode())
+        assert body == {"metadata": {"team": "ops"}}
+
+    parsed = json.loads(result)
+    assert parsed["inbox_id"] == "agent@agentmail.to"
+    assert parsed["metadata"] == {"team": "ops"}
+
+
+@pytest.mark.asyncio
+async def test_metadata_is_sent_alongside_display_name() -> None:
+    """``display_name`` and ``metadata`` travel in the same PATCH."""
+    wrapper = _make_fake_lifespan_context()
+    mock_ctx = _FakeMCPContext(wrapper)
+
+    with respx.mock(base_url="https://api.agentmail.to") as rmock:
+        route = rmock.patch(url__regex=r"/v0/inboxes/[^/]+$").respond(200, json=INBOX_PAYLOAD)
+
+        tool = _tool_fn()
+        await tool(mock_ctx, display_name="New Name", metadata={"team": "ops"})
+
+        assert route.call_count == 1
+        body = json.loads(route.calls[0].request.content.decode())
+        assert body == {"display_name": "New Name", "metadata": {"team": "ops"}}
+
+
+@pytest.mark.asyncio
+async def test_metadata_patch_is_sent_once() -> None:
+    """A successful PATCH must not be retried or duplicated.
+
+    The SDK retries 408/409/429/5xx by default; a 200 must produce
+    exactly one upstream request.
+    """
+    wrapper = _make_fake_lifespan_context()
+    mock_ctx = _FakeMCPContext(wrapper)
+
+    with respx.mock(base_url="https://api.agentmail.to") as rmock:
+        route = rmock.patch(url__regex=r"/v0/inboxes/[^/]+$").respond(200, json=INBOX_PAYLOAD)
+
+        tool = _tool_fn()
+        await tool(mock_ctx, metadata={"team": "ops"})
+
+        assert route.call_count == 1
+
+
+@pytest.mark.asyncio
+async def test_upstream_failure_carries_tool_name_and_stays_sanitized() -> None:
+    """An upstream failure must surface as a sanitized error envelope.
+
+    The envelope keeps the HTTP code and the tool name so the LLM can
+    react, and never echoes the raw upstream body verbatim.
+    """
+    wrapper = _make_fake_lifespan_context()
+    mock_ctx = _FakeMCPContext(wrapper)
+
+    with respx.mock(base_url="https://api.agentmail.to") as rmock:
+        rmock.patch(url__regex=r"/v0/inboxes/[^/]+$").respond(400, json={"message": "synthetic upstream rejection"})
+
+        tool = _tool_fn()
         result = await tool(mock_ctx, metadata={"team": "ops"})
 
     parsed = json.loads(result)
-    if route.called:
-        # respx intercepted the PATCH — body must match ``metadata``.
-        body = json.loads(route.calls[0].request.content.decode())
-        assert body == {"metadata": {"team": "ops"}}
-    else:
-        # The installed SDK doesn't accept ``metadata``. The handler
-        # must have translated the runtime TypeError into a clear
-        # actionable error envelope.
-        assert parsed.get("status") == "error"
-        assert "metadata" in parsed["message"].lower()
-        assert "agentmail" in parsed["message"].lower()
-
-
-@pytest.mark.asyncio
-async def test_metadata_typeerror_at_runtime_is_translated() -> None:
-    """The handler must catch a runtime TypeError from the SDK and
-    surface a clear actionable message.
-    """
-    wrapper = _make_fake_lifespan_context()
-    # Replace the underlying SDK chain with a mock that simulates the
-    # exact observed runtime failure.
-    wrapper.client.client = MagicMock()  # type: ignore[attr-defined]
-
-    async def boom(*args, **kwargs):
-        raise TypeError("AsyncInboxesClient.update() got an unexpected keyword argument 'metadata'")
-
-    wrapper.client.client.inboxes.update = boom  # type: ignore[attr-defined]
-
-    mock_ctx = _FakeMCPContext(wrapper)
-
-    server = FastMCP("test-runtime-typeerror")
-    register_tools(server)
-    tool = server._tool_manager._tools["mail_update_inbox"].fn
-
-    result = await tool(mock_ctx, metadata={"team": "ops"})
-    parsed = json.loads(result)
     assert parsed["status"] == "error"
-    assert "agentmail" in parsed["message"].lower()
-    assert "metadata" in parsed["message"].lower()
-    # Must NOT leak the raw TypeError signature as the message.
-    assert "unexpected keyword argument" not in parsed["message"]
-
-
-@pytest.mark.asyncio
-async def test_metadata_runtime_fail_includes_tool_name() -> None:
-    """S5 — the error envelope carries the tool name ('update_inbox'),
-    so the LLM can react appropriately.
-    """
-    wrapper = _make_fake_lifespan_context()
-    wrapper.client.client = MagicMock()  # type: ignore[attr-defined]
-
-    async def boom(*args, **kwargs):
-        raise TypeError("AsyncInboxesClient.update() got an unexpected keyword argument 'metadata'")
-
-    wrapper.client.client.inboxes.update = boom  # type: ignore[attr-defined]
-    ctx = _FakeMCPContext(wrapper)
-
-    server = FastMCP("test-tool-name")
-    register_tools(server)
-    tool = server._tool_manager._tools["mail_update_inbox"].fn
-
-    result = await tool(ctx, metadata={"k": "v"})
-    parsed = json.loads(result)
+    assert parsed["code"] == 400
     assert parsed.get("tool") == "update_inbox"
+    # The API key must never leak into the envelope.
+    assert "am_test_12345678" not in json.dumps(parsed)

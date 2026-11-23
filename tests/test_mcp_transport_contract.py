@@ -231,16 +231,25 @@ async def test_mail_update_inbox_succeeds_with_display_name(contract_context) ->
 async def test_mail_update_inbox_succeeds_with_metadata(contract_context) -> None:
     """Bug D (positive case): metadata alone is enough.
 
-    The handler now treats the SDK call itself as the source of truth
-    for "is metadata supported", instead of relying on a static probe.
-    Both branches (PATCH succeeds OR PATCH raises TypeError → handler
-    translates to actionable ValueError) are exercised here so the test
-    is robust across 0.5.x wheels of the AgentMail SDK.
+    The AgentMail SDK pinned in ``uv.lock`` (2.0.26) exposes the
+    ``metadata`` kwarg on ``inboxes.update``, so the PATCH must succeed
+    and carry exactly ``metadata`` in its body. The assertion is strict:
+    the request must reach the upstream and the response must be a
+    successful inbox projection — there is no shim fallback to accept.
     """
     server = _build_server(contract_context)
 
-    with respx.mock(base_url="https://api.agentmail.to", assert_all_called=False) as rmock:
-        route = rmock.patch(url__regex=r"/v0/inboxes/[^/]+$").respond(200, json={"inbox_id": "agent@agentmail.to"})
+    inbox_payload = {
+        "pod_id": "pod_1",
+        "inbox_id": "agent@agentmail.to",
+        "email": "agent@agentmail.to",
+        "metadata": {"team": "ops"},
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-02T00:00:00Z",
+    }
+
+    with respx.mock(base_url="https://api.agentmail.to") as rmock:
+        route = rmock.patch(url__regex=r"/v0/inboxes/[^/]+$").respond(200, json=inbox_payload)
         result = await _invoke(
             server,
             contract_context,
@@ -248,16 +257,13 @@ async def test_mail_update_inbox_succeeds_with_metadata(contract_context) -> Non
             {"metadata": {"team": "ops"}},
         )
 
-    out = json.loads(result) if isinstance(result, str) else result
-    if isinstance(out, dict) and route.called:
+        assert route.call_count == 1
         body = json.loads(route.calls[0].request.content.decode())
         assert body == {"metadata": {"team": "ops"}}
-    else:
-        # Path where the SDK rejected ``metadata``: handler translates to error
-        assert out.get("status") == "error" if isinstance(out, dict) else True
-        assert isinstance(out, dict)
-        assert "metadata" in out.get("message", "").lower()
-        assert "agentmail" in out.get("message", "").lower()
+
+    out = json.loads(result)
+    assert out["inbox_id"] == "agent@agentmail.to"
+    assert out["metadata"] == {"team": "ops"}
 
 
 # ---------------------------------------------------------------------------

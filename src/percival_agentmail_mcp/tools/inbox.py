@@ -73,12 +73,8 @@ def register(mcp: FastMCP) -> None:
 
         ``metadata`` must be a JSON object (``dict``); anything else
         produces a clear ``ValueError`` before reaching the SDK. The
-        ``metadata`` kwarg also requires a 0.5.x SDK wheel that
-        actually exposes it. Older wheels (such as the 0.5.0 pinned in
-        CI on 2026-07-22) reject the call with ``TypeError``; when that
-        happens we translate the SDK error into an actionable
-        ``ValueError`` the LLM can react to (upgrade agentmail or call
-        ``update_inbox`` with ``display_name=...`` instead).
+        ``metadata`` kwarg is exposed by the AgentMail SDK pinned in
+        ``uv.lock`` (2.0.26).
         """
         norm_name = _normalize_display_name(display_name) if display_name else None
         # metadata must be a dict (JSON object); reject anything else
@@ -105,31 +101,9 @@ def register(mcp: FastMCP) -> None:
         if norm_meta is not None:
             kwargs["metadata"] = norm_meta
 
-        # The AgentMail SDK ships wheels with and without the ``metadata``
-        # kwarg on ``inboxes.update``. We can't statically tell which build
-        # is installed, so the call itself is the source of truth: catch
-        # the ``TypeError: got an unexpected keyword argument 'metadata'``
-        # surfaced by older 0.5.x wheels and translate it into a clear,
-        # actionable ValueError the LLM can act on (upgrade agentmail or
-        # call update_inbox with display_name= instead).
-        try:
-            inbox = await client.client.inboxes.update(**kwargs)
-        except TypeError as e:
-            msg = str(e)
-            if "metadata" in msg and "unexpected keyword argument" in msg:
-                # Translate the TypeError into an actionable ValueError
-                # WITHOUT leaking the raw SDK error string — that would
-                # confuse the LLM into thinking the bug is in *its*
-                # input. The chained __cause__ preserves the diagnostic
-                # in the traceback for server-side operators.
-                raise ValueError(
-                    "update_inbox was called with metadata, but the "
-                    "installed agentmail SDK does not support the "
-                    "``metadata`` kwarg on ``inboxes.update``. "
-                    "Upgrade agentmail to a wheel that ships the kwarg, "
-                    "or call update_inbox with display_name=... instead."
-                ) from None
-            raise
+        # The pinned AgentMail SDK (2.0.26) exposes ``metadata`` on
+        # ``inboxes.update``; the call itself is the source of truth.
+        inbox = await client.client.inboxes.update(**kwargs)
         return await client.format_response(inbox)
 
     @mcp.tool("mail_list_inbox_events")
