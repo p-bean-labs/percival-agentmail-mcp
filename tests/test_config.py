@@ -6,6 +6,7 @@ import pytest
 from pydantic import ValidationError
 
 from percival_agentmail_mcp.config import (
+    CONFIG_ERROR_MESSAGE,
     MAX_RESULTS_HARD_CAP,
     TIMEOUT_HARD_CAP,
     ServerConfig,
@@ -181,6 +182,33 @@ def test_load_config_missing_env(
     assert "Missing or invalid" in str(exc.value)
     # Mensagem não deve vazar nada da chave
     assert "am_" not in str(exc.value)
+    assert all(record.exc_info is None for record in caplog.records)
+
+
+def test_load_config_logs_sanitized_guidance(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A orientação sanitizada precisa chegar ao log.
+
+    A exceção sobe embrulhada em um ExceptionGroup e o servidor encerra
+    sem repassar a mensagem original. O log é o único canal que o
+    operador vê, então ele precisa carregar o mesmo texto sanitizado que
+    a ``ValueError`` carrega — é o que o smoke de "sem env" da CI
+    verifica no container.
+    """
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("AGENTMAIL_API_KEY", raising=False)
+    monkeypatch.delenv("AGENTMAIL_INBOX_ID", raising=False)
+    monkeypatch.delenv("AGENTMAIL_API_KEY_FILE", raising=False)
+    monkeypatch.delenv("AGENTMAIL_INBOX_ID_FILE", raising=False)
+    monkeypatch.delenv("AGENTMAIL_ENV_FILE", raising=False)
+    with caplog.at_level("ERROR"), pytest.raises(ValueError) as exc:
+        load_config()
+    logged = "\n".join(record.getMessage() for record in caplog.records)
+    assert CONFIG_ERROR_MESSAGE in logged
+    assert CONFIG_ERROR_MESSAGE in str(exc.value)
+    # Nenhum valor de configuração pode aparecer no log.
+    assert "am_" not in logged
     assert all(record.exc_info is None for record in caplog.records)
 
 

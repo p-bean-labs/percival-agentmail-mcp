@@ -19,6 +19,18 @@ logger = logging.getLogger(__name__)
 MAX_RESULTS_HARD_CAP = 50
 TIMEOUT_HARD_CAP = 120  # seconds
 
+# Orientação sanitizada de falha de configuração. O texto é um literal
+# fixo, sem valor interpolado: ele pode ir para o log sem risco de
+# vazar a chave ou o identificador da inbox. É a única orientação que o
+# operador recebe quando o servidor morre na inicialização, porque a
+# exceção é embrulhada em um ExceptionGroup e a mensagem original não
+# chega ao stderr.
+CONFIG_ERROR_MESSAGE = (
+    "Missing or invalid AgentMail configuration. "
+    "Ensure AGENTMAIL_API_KEY (>=8 chars) or AGENTMAIL_API_KEY_FILE and "
+    "AGENTMAIL_INBOX_ID (valid email) or AGENTMAIL_INBOX_ID_FILE are set."
+)
+
 
 class ServerConfig(BaseSettings):
     """Configuration for the AgentMail MCP server.
@@ -116,11 +128,11 @@ def load_config() -> ServerConfig:
     except Exception:
         # Log estruturado para diagnóstico, sem vazar o valor da chave.
         logger.error("Failed to load AgentMail configuration (invalid or missing settings)")
-        raise ValueError(
-            "Missing or invalid AgentMail configuration. "
-            "Ensure AGENTMAIL_API_KEY (>=8 chars) or AGENTMAIL_API_KEY_FILE and "
-            "AGENTMAIL_INBOX_ID (valid email) or AGENTMAIL_INBOX_ID_FILE are set."
-        ) from None
+        # A orientação sanitizada vai para o log porque é o único canal
+        # que o operador vê: a exceção sobe embrulhada em um
+        # ExceptionGroup e o servidor encerra sem repassar a mensagem.
+        logger.error("%s", CONFIG_ERROR_MESSAGE)
+        raise ValueError(CONFIG_ERROR_MESSAGE) from None
 
     logger.info("Loaded AgentMail configuration")
     return config

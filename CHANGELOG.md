@@ -181,6 +181,12 @@ and four mutations:
 
 ### Fixed
 
+- Surfaced the sanitized configuration guidance on the log channel at startup.
+  A missing or invalid `AGENTMAIL_*` setting raised a `ValueError` that the
+  server wrapped in an `ExceptionGroup`, so the container exited with only the
+  exception type name and the operator never saw which setting to fix. The
+  literal, secret-free guidance is now logged as well as raised, and the
+  Docker smoke that asserts it can pass.
 - Removed the configured inbox identifier from `mail_get_version` and
   `mail_get_status`; `mail_get_inbox_info` now omits identifier/address fields.
 - Raised `httpx`/`httpcore` request logging to warning level so request URLs
