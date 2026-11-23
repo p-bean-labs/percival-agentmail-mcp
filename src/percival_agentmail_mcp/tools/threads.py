@@ -39,7 +39,10 @@ def register(mcp: FastMCP) -> None:
             {"labels": normalize_list(labels), "page_token": page_token},
         )
         result = await client.client.inboxes.threads.list(**kwargs)
-        return await client.format_response(result)
+        # The listing fences the ``preview`` of each item — and nothing
+        # else, so the envelope, the ids, the labels and the recipient
+        # lists come out exactly as the provider sent them.
+        return await client.format_fenced_preview(result)
 
     @mcp.tool("mail_get_thread")
     @with_agentmail

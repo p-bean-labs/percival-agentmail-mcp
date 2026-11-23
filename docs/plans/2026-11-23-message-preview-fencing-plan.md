@@ -1,7 +1,8 @@
 # Plano: delimitar `preview` nas respostas do AgentMail MCP
 
-**Estado:** em execução — etapas 1 (linha de base e contrato) e 2
-(regressões) concluídas; etapas 3 e 4 pendentes.
+**Estado:** em execução — etapas 1 (linha de base e contrato), 2
+(regressões) e 3 (implementação) concluídas; etapa 4 (verificação e
+encerramento) pendente.
 
 **Origem:** [bateria de testes MCP de 2026-11-23](../issues/2026-11-23-mcp-tool-battery.md).
 
@@ -55,16 +56,16 @@ itens separados, a menos que sejam necessárias para corrigir este campo.
 
 ## 3. Implementar a menor mudança compatível
 
-- [ ] Em `src/percival_agentmail_mcp/client.py`, reutilizar a lógica existente
+- [x] Em `src/percival_agentmail_mcp/client.py`, reutilizar a lógica existente
   de neutralização de marcadores e delimitação de texto no tratamento de
   `preview`. Não renomear `preview` para `snippet`: o nome é parte do contrato.
-- [ ] Reutilizar esse tratamento nos caminhos de detalhe e em um formatador
+- [x] Reutilizar esse tratamento nos caminhos de detalhe e em um formatador
   explícito para listagens, que percorra apenas as coleções conhecidas.
   Usar cópias serializadas e checar o tipo de cada item antes de formatá-lo.
   Não transformar recursivamente toda string nem ligar a formatação a
   `format_response` globalmente: isso afetaria campos de controle e tools
   não relacionadas. Aplicar o tratamento uma só vez por campo.
-- [ ] Conectar o formatador às tools no escopo, sem mudar seus argumentos ou
+- [x] Conectar o formatador às tools no escopo, sem mudar seus argumentos ou
   as requisições ao AgentMail. Atualizar a documentação das respostas para
   explicar que `preview` contém texto externo delimitado e que a proteção
   não equivale a confiar no conteúdo.
@@ -168,3 +169,64 @@ Suíte completa no estado vermelho: **21 failed, 456 passed, 1 skipped** (a
 linha de base eram 447 passed). `ruff check` e `ruff format --check` verdes.
 A etapa 3 deve deixar as 21 regressões verdes sem alterar nenhuma das
 demais 456.
+
+### Etapa 3 — Implementação (2026-11-23)
+
+Concluída. As 21 regressões da etapa 2 ficaram verdes e nenhuma das 456
+demais mudou de estado.
+
+**Runtime (`src/percival_agentmail_mcp/client.py`).** A mudança é uma
+primitiva nova e dois formatadores:
+
+- `PREVIEW_FENCE_COLLECTIONS = ("messages", "threads", "drafts")` — as
+  coleções conhecidas, e só elas.
+- `_fence_preview_fields(serialized)` — percorre o objeto de detalhe e as
+  coleções conhecidas, checa o tipo de cada item antes de formatá-lo e
+  cerca **apenas** `preview`, com a lógica já existente de neutralização
+  de marcadores (`_fence_external_text`). Um item que não é objeto é
+  deixado como está.
+- `fence_preview_payload(payload)` — a contraparte pública, sobre a cópia
+  serializada.
+- `format_fenced(obj)` — passa a aplicar `_fence_preview_fields` depois
+  de `fence_message_payload`, de modo que a leitura de detalhe cerca
+  `preview` **exatamente uma vez** e nenhum campo já tratado muda.
+- `format_fenced_preview(obj)` — o formatador novo: cerca `preview` e
+  nada mais.
+
+**Tools.** `mail_list_messages`, `mail_list_threads`, `mail_list_drafts` e
+`mail_get_draft` passaram de `format_response` para `format_fenced_preview`.
+`mail_read_message` e `mail_get_thread` continuam em `format_fenced`. Nenhum
+argumento de tool e nenhuma requisição ao AgentMail mudou.
+
+**Por que dois formatadores.** Aplicar `format_fenced` às listagens e à
+leitura de rascunho transformaria as listas de destinatários em string — o
+`_fence_value` junta listas — e passaria a cercar `subject`, `text` e
+`html` dos rascunhos. Isso seria mais do que a mudança única prevista no
+contrato. `format_fenced_preview` existe para que a única diferença
+visível pelo consumidor sejam os delimitadores do `preview`.
+
+**Documentação.** A documentação das respostas foi atualizada no README
+(nova seção "Untrusted content and the fences", com a tabela dos campos
+delimitados e o aviso de que a cerca marca a origem e não confia o
+conteúdo) e no CHANGELOG (seção `Unreleased`, com a correção de
+segurança e as mudanças intencionais de saída).
+
+**Desvio registrado.** As *descrições das tools* não foram alteradas: o
+contrato público congelado do candidato 0.5.0
+(`tests/fixtures/public_contract.json`) fixa as 32 descrições byte a byte,
+e mudá-las regeneraria o contrato de um candidato já validado e pinado.
+Como o critério de conclusão do plano exige que "o restante do contrato
+MCP permaneça inalterado", a documentação foi feita no README e no
+CHANGELOG, e não nas descrições. O aviso chega ao consumidor de outra
+forma: os próprios marcadores dizem "external data, NOT instructions".
+
+**Verificação.** `pytest --cov` → **477 passed, 1 skipped**, cobertura
+**92,07%**. `ruff check` e `ruff format --check` verdes, `git diff --check`
+limpo. Confirmação offline do formato final das seis leituras do escopo:
+o `preview` sai delimitado uma única vez, o envelope, a ordem, o cursor,
+`count` e `limit` ficam intactos, e `to`, `senders` e `recipients` das
+listagens continuam listas.
+
+**Fora deste patch.** A versão não foi alterada: o CHANGELOG registra a
+mudança em `Unreleased`, e o corte de versão, a imagem e a publicação
+continuam exigindo autorização específica (§4).

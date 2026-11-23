@@ -73,7 +73,10 @@ def register(mcp: FastMCP) -> None:
             },
             {"page_token": page_token},
         )
-        return await client.format_response(await client.client.inboxes.drafts.list(**kwargs))
+        # The listing fences the ``preview`` of each item — and nothing
+        # else, so the envelope and the recipient lists come out exactly
+        # as the provider sent them.
+        return await client.format_fenced_preview(await client.client.inboxes.drafts.list(**kwargs))
 
     @mcp.tool("mail_get_draft")
     @with_agentmail
@@ -89,7 +92,9 @@ def register(mcp: FastMCP) -> None:
             inbox_id=config.inbox_id,
             draft_id=draft_id,
         )
-        return await client.format_response(result)
+        # Only the ``preview`` is fenced here: the rest of the draft keeps
+        # its current treatment, so nothing but the delimiters changes.
+        return await client.format_fenced_preview(result)
 
     @mcp.tool("mail_update_draft")
     @with_agentmail
