@@ -164,3 +164,27 @@ de inbox real entrou na verificação.
    afetaria campos de controle e tools não relacionadas.
 4. Nenhuma lista de destinatários pode atravessar `_fence_value`.
 5. O tratamento dos campos já cercados nas leituras de detalhe não muda.
+
+## 8. Superfície de API fixada pelas regressões da etapa 2
+
+As regressões escritas na etapa 2 fixam a superfície pública que a etapa 3
+precisa entregar:
+
+| Elemento | Assinatura | Quem usa |
+|---|---|---|
+| Detalhe | `format_fenced(obj) -> str` — o conjunto `FENCE_FIELDS` **mais** `preview` | `mail_read_message`, `mail_get_thread` |
+| Listagens e rascunho | `format_fenced_preview(obj) -> str` — **apenas** `preview` | `mail_list_messages`, `mail_list_threads`, `mail_list_drafts`, `mail_get_draft` |
+
+A separação é deliberada: `format_fenced` cerca também `subject`, `from`,
+`to`, `cc`, `bcc`, `text` e `html` — e `to`/`cc`/`bcc` são listas, que
+`_fence_value` transformaria em string. Aplicar `format_fenced` às
+listagens e à leitura de rascunho mudaria mais do que `preview` e quebraria
+o tipo das listas de destinatários, o que o contrato proíbe. Por isso as
+listagens e o rascunho recebem um formatador próprio, que só toca em
+`preview`.
+
+O nível de payload (`fence_preview_payload`) é detalhe de implementação: ele
+percorrerá o objeto de detalhe e as coleções conhecidas, verificando o tipo
+de cada item antes de formatá-lo, e é aplicado **uma vez por campo** — o
+`preview` do thread e o de cada mensagem aninhada são cercados uma única
+vez cada.

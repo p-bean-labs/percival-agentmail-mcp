@@ -537,3 +537,72 @@ async def test_mail_send_email_attachment_url_on_wire(contract_context) -> None:
         assert att.get("url") == "https://example.com/big.pdf"
         assert "content" not in att, f"content field must be omitted for URL-backed attachments: {att!r}"
         assert "content_base64" not in att
+
+
+# ---------------------------------------------------------------------------
+# Preview fencing — paginated listing through the full chain
+# ---------------------------------------------------------------------------
+#
+# The `preview` field is an excerpt of the sender-controlled body. It must
+# reach the consumer delimited as external data, and the pagination
+# envelope around it must survive the round-trip untouched. This test
+# exercises handler → SDK → simulated HTTP, so it also proves that the
+# delimiters do not break the SDK's own deserialization.
+
+
+def _message_item_payload(index: int) -> dict[str, Any]:
+    """A minimal but complete ``MessageItem`` for the SDK to deserialize."""
+    return {
+        "inbox_id": "agent@agentmail.to",
+        "thread_id": "th_1",
+        "message_id": f"msg_{index}",
+        "labels": ["received"],
+        "timestamp": "2026-11-23T10:00:00Z",
+        "from": "sender@example.com",
+        "to": ["agent@agentmail.to"],
+        "subject": f"Subject {index}",
+        "preview": f"Preview line {index}.",
+        "size": 128,
+        "updated_at": "2026-11-23T10:00:00Z",
+        "created_at": "2026-11-23T10:00:00Z",
+    }
+
+
+@pytest.mark.asyncio
+async def test_mail_list_messages_paginates_and_fences_preview(contract_context) -> None:
+    """A paginated listing keeps its envelope and delimits every preview."""
+    server = _build_server(contract_context)
+
+    payload = {
+        "count": 2,
+        "limit": 2,
+        "next_page_token": "tok_next",
+        "messages": [_message_item_payload(1), _message_item_payload(2)],
+    }
+
+    with respx.mock(base_url="https://api.agentmail.to") as rmock:
+        route = rmock.get("/v0/inboxes/agent@agentmail.to/messages").respond(200, json=payload)
+        result = await _invoke(
+            server,
+            contract_context,
+            "mail_list_messages",
+            {"limit": 2, "page_token": "tok_in"},
+        )
+        request = route.calls[0].request
+        # The pagination arguments still reach the upstream unchanged.
+        assert request.url.params["limit"] == "2"
+        assert request.url.params["page_token"] == "tok_in"
+
+    out = json.loads(result)
+    # The envelope is preserved: count, limit and the cursor.
+    assert out["count"] == 2
+    assert out["limit"] == 2
+    assert out["next_page_token"] == "tok_next"
+    # The items keep their order and their recipient list.
+    assert [m["message_id"] for m in out["messages"]] == ["msg_1", "msg_2"]
+    assert out["messages"][0]["to"] == ["agent@agentmail.to"]
+    # Every preview is delimited exactly once.
+    for message in out["messages"]:
+        assert message["preview"].count("EMAIL BODY START") == 1
+        assert message["preview"].count("EMAIL BODY END") == 1
+        assert f"Preview line {message['message_id'][-1]}." in message["preview"]

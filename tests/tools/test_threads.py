@@ -161,3 +161,71 @@ async def test_update_thread_rejects_system_remove_labels(get_tool, fake_ctx, mo
     assert parsed["status"] == "error"
     assert "'unread'" in parsed["message"]
     mock_wrapper.client.inboxes.threads.update.assert_not_called()
+
+
+# --- preview fencing (2026-11-23) -----------------------------------------
+#
+# A thread carries a ``preview`` of its own and a ``preview`` on every
+# nested message. Both are excerpts of sender-controlled content and both
+# must be delimited.
+
+
+@pytest.mark.asyncio
+async def test_get_thread_fences_thread_and_nested_previews(get_tool, fake_ctx, mock_wrapper) -> None:
+    payload = {
+        "thread_id": "t_1",
+        "subject": "Quarterly report",
+        "preview": "Thread preview line.",
+        "messages": [
+            {"message_id": "msg_1", "text": "First body", "preview": "First preview line."},
+            {"message_id": "msg_2", "text": "Second body", "preview": "Second preview line."},
+        ],
+    }
+    mock_wrapper.client.inboxes.threads.get = AsyncMock(return_value=payload)
+    result = await get_tool("mail_get_thread")(fake_ctx, thread_id="t_1")
+    parsed = json.loads(result)
+
+    assert parsed["preview"].count("EMAIL BODY START") == 1
+    assert parsed["preview"].count("EMAIL BODY END") == 1
+    for message in parsed["messages"]:
+        assert message["preview"].count("EMAIL BODY START") == 1
+        assert message["preview"].count("EMAIL BODY END") == 1
+
+
+@pytest.mark.asyncio
+async def test_list_threads_fences_preview_and_keeps_pagination(get_tool, fake_ctx, mock_wrapper) -> None:
+    payload = {
+        "count": 1,
+        "limit": 25,
+        "next_page_token": "tok_next",
+        "threads": [
+            {
+                "thread_id": "t_1",
+                "subject": "First thread",
+                "senders": ["sender@example.com"],
+                "recipients": ["agent@agentmail.to"],
+                "preview": "Thread preview line.",
+            },
+        ],
+    }
+    mock_wrapper.client.inboxes.threads.list = AsyncMock(return_value=payload)
+    result = await get_tool("mail_list_threads")(fake_ctx)
+    parsed = json.loads(result)
+
+    assert parsed["count"] == 1
+    assert parsed["limit"] == 25
+    assert parsed["next_page_token"] == "tok_next"
+    assert len(parsed["threads"]) == 1
+    assert parsed["threads"][0]["thread_id"] == "t_1"
+    assert parsed["threads"][0]["preview"].count("EMAIL BODY START") == 1
+    assert parsed["threads"][0]["preview"].count("EMAIL BODY END") == 1
+
+
+@pytest.mark.asyncio
+async def test_get_thread_error_is_not_content_formatted(get_tool, fake_ctx, mock_wrapper) -> None:
+    mock_wrapper.client.inboxes.threads.get = AsyncMock(side_effect=ApiError(status_code=404, body="missing"))
+    result = await get_tool("mail_get_thread")(fake_ctx, thread_id="t_1")
+    parsed = json.loads(result)
+    assert parsed["status"] == "error"
+    assert "EMAIL BODY START" not in result
+    assert "preview" not in parsed

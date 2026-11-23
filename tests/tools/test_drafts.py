@@ -309,3 +309,64 @@ async def test_create_draft_rejects_empty_text(get_tool, fake_ctx, mock_wrapper)
     parsed = json.loads(result)
     assert parsed["status"] == "error"
     mock_wrapper.client.inboxes.drafts.create.assert_not_called()
+
+
+# --- preview fencing (2026-11-23) -----------------------------------------
+#
+# A draft carries a ``preview`` too. It is delimited like the other
+# external fields, and the rest of the draft response is left alone: the
+# draft body is written by this inbox, so the change here is limited to
+# the excerpt.
+
+
+@pytest.mark.asyncio
+async def test_get_draft_fences_preview(get_tool, fake_ctx, mock_wrapper) -> None:
+    payload = {
+        "draft_id": "d_1",
+        "subject": "Draft subject",
+        "text": "Draft body",
+        "to": ["a@example.com"],
+        "preview": "Draft preview line.",
+    }
+    mock_wrapper.client.inboxes.drafts.get = AsyncMock(return_value=payload)
+    result = await get_tool("mail_get_draft")(fake_ctx, draft_id="d_1")
+    parsed = json.loads(result)
+
+    assert parsed["preview"].count("EMAIL BODY START") == 1
+    assert parsed["preview"].count("EMAIL BODY END") == 1
+    assert "Draft preview line." in parsed["preview"]
+
+    # Scope boundary: the other fields keep their current treatment and
+    # their types.
+    assert parsed["subject"] == "Draft subject"
+    assert parsed["text"] == "Draft body"
+    assert parsed["to"] == ["a@example.com"]
+
+
+@pytest.mark.asyncio
+async def test_list_drafts_fences_preview_and_keeps_pagination(get_tool, fake_ctx, mock_wrapper) -> None:
+    payload = {
+        "count": 1,
+        "limit": 25,
+        "next_page_token": "tok_next",
+        "drafts": [
+            {
+                "draft_id": "d_1",
+                "subject": "First draft",
+                "to": ["a@example.com"],
+                "preview": "Draft preview line.",
+            },
+        ],
+    }
+    mock_wrapper.client.inboxes.drafts.list = AsyncMock(return_value=payload)
+    result = await get_tool("mail_list_drafts")(fake_ctx)
+    parsed = json.loads(result)
+
+    assert parsed["count"] == 1
+    assert parsed["limit"] == 25
+    assert parsed["next_page_token"] == "tok_next"
+    assert len(parsed["drafts"]) == 1
+    assert parsed["drafts"][0]["draft_id"] == "d_1"
+    assert parsed["drafts"][0]["preview"].count("EMAIL BODY START") == 1
+    assert parsed["drafts"][0]["preview"].count("EMAIL BODY END") == 1
+    assert parsed["drafts"][0]["to"] == ["a@example.com"]

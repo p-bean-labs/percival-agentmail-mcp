@@ -1,7 +1,7 @@
 # Plano: delimitar `preview` nas respostas do AgentMail MCP
 
-**Estado:** em execução — etapa 1 (linha de base e contrato) concluída;
-etapas 2 a 4 pendentes.
+**Estado:** em execução — etapas 1 (linha de base e contrato) e 2
+(regressões) concluídas; etapas 3 e 4 pendentes.
 
 **Origem:** [bateria de testes MCP de 2026-11-23](../issues/2026-11-23-mcp-tool-battery.md).
 
@@ -37,20 +37,20 @@ itens separados, a menos que sejam necessárias para corrigir este campo.
 
 ## 2. Escrever regressões antes do patch
 
-- [ ] Em `tests/test_security_fencing.py`, criar casos parametrizados para
+- [x] Em `tests/test_security_fencing.py`, criar casos parametrizados para
   um objeto individual, uma thread com mensagem aninhada e envelopes de
   listagem. Usar fixtures sintéticas e texto neutro. Exigir um único par de
   marcadores gerado para cada `preview` não vazio, preservar `snippet` onde
   já era tratado e verificar que o objeto de entrada permanece intacto.
-- [ ] Cobrir `preview` ausente, `null` e string vazia, além de listas sem itens
+- [x] Cobrir `preview` ausente, `null` e string vazia, além de listas sem itens
   e entradas inesperadas nas coleções. Verificar que texto que já contém
   marcadores de formatação não cria limites adicionais no resultado.
-- [ ] Nos testes de tools em `tests/tools/`, exercitar cada rota incluída no
+- [x] Nos testes de tools em `tests/tools/`, exercitar cada rota incluída no
   escopo com o SDK simulado e inspecionar o JSON final. Verificar que a
   paginação não muda e que respostas de erro não passam pela formatação de
   conteúdo. No contrato MCP em `tests/test_mcp_transport_contract.py`, cobrir
   pelo menos uma listagem paginada no fluxo handler → SDK → HTTP simulado.
-- [ ] Rodar o conjunto focado antes de editar o runtime e registrar quais
+- [x] Rodar o conjunto focado antes de editar o runtime e registrar quais
   asserções falham por ausência de delimitação ou por diferenças de contrato.
 
 ## 3. Implementar a menor mudança compatível
@@ -132,3 +132,39 @@ alterado e nenhuma chamada à API do AgentMail foi feita.
   eventos); `senders` e `recipients` da thread não são cercados nem nas
   leituras de detalhe; `subject`, `from`, `to` e `cc` das listagens seguem sem
   cercar.
+
+### Etapa 2 — Regressões antes do patch (2026-11-23)
+
+Concluída. **30 testes novos** (21 vermelhos, 9 verdes) em cinco arquivos.
+Nenhum arquivo de runtime foi alterado: o estado é deliberadamente vermelho
+até a etapa 3.
+
+| Arquivo | Cobertura nova |
+|---|---|
+| `tests/test_security_fencing.py` | 20 testes: casos parametrizados para objeto individual, thread com mensagem aninhada e os três envelopes de listagem; `preview` ausente, `null`, vazio e de tipo errado; coleção vazia; entradas inesperadas nas coleções; `preview` com marcadores próprios; `snippet` preservado; envelope, ordem, cursor, `count`, `limit` e listas de destinatários preservados; payload de entrada intacto |
+| `tests/tools/test_messages.py` | 4 testes: leitura de mensagem com `preview` cercado, demais campos intactos, listagem com paginação preservada, resposta de erro sem formatação de conteúdo |
+| `tests/tools/test_threads.py` | 3 testes: thread e mensagens aninhadas com `preview` cercado, listagem com paginação preservada, resposta de erro sem formatação de conteúdo |
+| `tests/tools/test_drafts.py` | 2 testes: leitura de rascunho com `preview` cercado e demais campos intactos, listagem com paginação preservada |
+| `tests/test_mcp_transport_contract.py` | 1 teste: listagem paginada no fluxo handler → SDK → HTTP simulado, com o envelope e o cursor preservados |
+
+Estado vermelho registrado antes de editar o runtime — **21 falhas**, todas
+por um dos dois motivos esperados, sem falha por motivo alheio ao escopo:
+
+- **10 falhas por ausência de delimitadores** (`assert 0 == 1` na contagem de
+  marcadores): as duas leituras de detalhe, as quatro listagens e a leitura de
+  rascunho, no nível unitário e no nível de tool. É a vulnerabilidade em si.
+- **11 falhas por diferença de contrato**
+  (`AttributeError: 'AgentMailClientWrapper' object has no attribute
+  'format_fenced_preview'`): o formatador que responde pelas listagens e pela
+  leitura de rascunho ainda não existe. A superfície de API que as regressões
+  exigem ficou registrada na seção 8 da evidência da etapa 1.
+
+Os 9 testes novos que já passam fixam o que **não** pode mudar: `preview`
+ausente, `null` e vazio, `snippet` com o tratamento anterior, o tratamento
+dos demais campos na leitura de detalhe e os envelopes de erro, que não
+passam por formatação de conteúdo.
+
+Suíte completa no estado vermelho: **21 failed, 456 passed, 1 skipped** (a
+linha de base eram 447 passed). `ruff check` e `ruff format --check` verdes.
+A etapa 3 deve deixar as 21 regressões verdes sem alterar nenhuma das
+demais 456.

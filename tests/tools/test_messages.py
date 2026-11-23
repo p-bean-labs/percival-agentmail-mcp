@@ -542,3 +542,99 @@ async def test_forward_message_rejects_empty_to(get_tool, fake_ctx, mock_wrapper
     assert parsed["status"] == "error"
     assert "to" in parsed["message"].lower()
     mock_wrapper.client.inboxes.messages.forward.assert_not_called()
+
+
+# --- preview fencing (2026-11-23) -----------------------------------------
+#
+# ``preview`` is an excerpt of the sender-controlled body. It must reach the
+# consumer delimited as external data, in the detail read and in the
+# paginated listing, without touching the rest of the contract.
+
+
+@pytest.mark.asyncio
+async def test_read_message_fences_preview(get_tool, fake_ctx, mock_wrapper) -> None:
+    payload = {
+        "message_id": "msg_1",
+        "subject": "Quarterly report",
+        "from": "sender@example.com",
+        "to": ["agent@agentmail.to"],
+        "text": "Body text",
+        "preview": "Quarterly report attached for review.",
+    }
+    mock_wrapper.client.inboxes.messages.get = AsyncMock(return_value=payload)
+    result = await get_tool("mail_read_message")(fake_ctx, message_id="msg_1")
+    parsed = json.loads(result)
+    assert parsed["preview"].count("EMAIL BODY START") == 1
+    assert parsed["preview"].count("EMAIL BODY END") == 1
+    assert "Quarterly report attached for review." in parsed["preview"]
+
+
+@pytest.mark.asyncio
+async def test_read_message_preview_does_not_change_other_fields(get_tool, fake_ctx, mock_wrapper) -> None:
+    """Scope boundary: only ``preview`` is newly delimited; the fields that
+    were already delimited keep their treatment."""
+    payload = {
+        "message_id": "msg_1",
+        "subject": "Quarterly report",
+        "text": "Body text",
+        "preview": "Quarterly report attached for review.",
+    }
+    mock_wrapper.client.inboxes.messages.get = AsyncMock(return_value=payload)
+    result = await get_tool("mail_read_message")(fake_ctx, message_id="msg_1")
+    parsed = json.loads(result)
+    assert parsed["subject"].count("EMAIL BODY START") == 1
+    assert parsed["text"].count("EMAIL BODY START") == 1
+    assert parsed["message_id"] == "msg_1"
+
+
+@pytest.mark.asyncio
+async def test_list_messages_fences_preview_and_keeps_pagination(get_tool, fake_ctx, mock_wrapper) -> None:
+    payload = {
+        "count": 2,
+        "limit": 25,
+        "next_page_token": "tok_next",
+        "messages": [
+            {
+                "message_id": "msg_1",
+                "subject": "First",
+                "to": ["a@example.com"],
+                "preview": "First preview line.",
+            },
+            {
+                "message_id": "msg_2",
+                "subject": "Second",
+                "to": ["b@example.com"],
+                "preview": "Second preview line.",
+            },
+        ],
+    }
+    mock_wrapper.client.inboxes.messages.list = AsyncMock(return_value=payload)
+    result = await get_tool("mail_list_messages")(fake_ctx)
+    parsed = json.loads(result)
+
+    # The pagination envelope is untouched.
+    assert parsed["count"] == 2
+    assert parsed["limit"] == 25
+    assert parsed["next_page_token"] == "tok_next"
+    assert len(parsed["messages"]) == 2
+    assert [m["message_id"] for m in parsed["messages"]] == ["msg_1", "msg_2"]
+
+    # Every preview is delimited exactly once.
+    for message in parsed["messages"]:
+        assert message["preview"].count("EMAIL BODY START") == 1
+        assert message["preview"].count("EMAIL BODY END") == 1
+
+    # Recipient lists stay lists.
+    assert parsed["messages"][0]["to"] == ["a@example.com"]
+
+
+@pytest.mark.asyncio
+async def test_list_messages_error_is_not_content_formatted(get_tool, fake_ctx, mock_wrapper) -> None:
+    """Error envelopes do not go through the content formatting."""
+    mock_wrapper.client.inboxes.messages.list = AsyncMock(side_effect=ApiError(status_code=500, body="boom"))
+    result = await get_tool("mail_list_messages")(fake_ctx)
+    parsed = json.loads(result)
+    assert parsed["status"] == "error"
+    assert parsed["code"] == 500
+    assert "EMAIL BODY START" not in result
+    assert "preview" not in parsed
