@@ -88,6 +88,13 @@ _ATTENDEE_NAME_MAX = 256
 _COMMENT_MAX_BYTES = 4096
 _IDEMPOTENCY_KEY_MAX = 128
 
+# The provider accepts at most 128 KB of JSON for an event.
+_MAX_REQUEST_BODY_BYTES = 128 * 1024
+
+# The provider accepts years from 1900 to 9999.
+_MIN_YEAR = 1900
+_MAX_YEAR = 9999
+
 # An idempotency key is 1 to 128 *visible* ASCII characters: no space and
 # no control character.
 _IDEMPOTENCY_KEY_RE = re.compile(r"^[\x21-\x7e]{1,128}$")
@@ -316,6 +323,11 @@ def _parse_wall_time(value: str, *, field: str) -> tuple[str, str, datetime]:
         parsed = datetime.strptime(text, fmt)
     except ValueError:
         raise ValueError(f"{field} {value!r} is not a real calendar date and time.") from None
+    if not _MIN_YEAR <= parsed.year <= _MAX_YEAR:
+        raise ValueError(
+            f"{field} {value!r} is in the year {parsed.year}; the provider accepts years from "
+            f"{_MIN_YEAR} to {_MAX_YEAR}."
+        )
     return text, kind, parsed
 
 
@@ -345,7 +357,7 @@ def _validate_time_pair(start: str | None, end: str | None, *, all_day: bool | N
     if all_day is False and start_parsed[1] != "datetime":
         raise ValueError(
             f"start and end must carry a time ('YYYY-MM-DDTHH:MM:SS') for a timed event, got start={start!r} "
-            f"and end={end!r}."
+            f"and end={end!r}. Send all_day=true for an event that lasts whole days."
         )
     if start_parsed[1] == "date":
         # The end of an all-day event is its last day, inclusive: an
@@ -485,7 +497,9 @@ def _validate_recurrence(value: dict | None) -> dict | None:
     """Check the shape of a recurrence.
 
     The rule itself is interpreted by the provider: only its presence and
-    the shape of the list around it are checked here.
+    the shape of the list around it are checked here. Any other key the
+    caller sends travels to the provider untouched — the interpretation
+    of the recurrence is left to the API (§4.2).
     """
     if value is None:
         return None
@@ -496,19 +510,24 @@ def _validate_recurrence(value: dict | None) -> dict | None:
         raise ValueError(
             "recurrence requires a non-empty 'rule' — an RFC 5545 RRULE body such as 'FREQ=WEEKLY;BYDAY=MO,WE,FR'."
         )
-    normalized: dict = {"rule": rule.strip()}
+    normalized: dict = dict(value)
+    normalized["rule"] = rule.strip()
     for key in ("exdates", "rdates"):
         items = value.get(key)
         if items is None:
             continue
         if not isinstance(items, list):
             raise ValueError(f"recurrence.{key} must be a list, got {type(items).__name__}.")
-        normalized[key] = items
     return normalized
 
 
 def _validate_attendees(value: list[dict] | None) -> list[dict] | None:
-    """Check the attendee list of an event."""
+    """Check the attendee list of an event.
+
+    The documented fields are checked here; any other key the caller
+    sends travels to the provider untouched, so the provider is the one
+    that decides what it accepts (§4.2).
+    """
     if value is None:
         return None
     if not isinstance(value, list):
@@ -523,7 +542,8 @@ def _validate_attendees(value: list[dict] | None) -> list[dict] | None:
         email = attendee.get("email")
         if not isinstance(email, str) or not email.strip():
             raise ValueError(f"attendees[{index}] requires a non-empty 'email' address.")
-        item: dict = {"email": email.strip()}
+        item: dict = dict(attendee)
+        item["email"] = email.strip()
 
         name = attendee.get("name")
         if name is not None:
@@ -609,6 +629,23 @@ def _validate_if_match(value: str | None) -> str | None:
     if not text:
         raise ValueError("if_match must not be empty when it is given.")
     return text
+
+
+def _check_request_body(fields: dict) -> None:
+    """Refuse a payload the provider would reject as too large.
+
+    The provider accepts at most 128 KB of JSON for an event. The free
+    text fields — the description, the metadata and the comment of each
+    attendee — can reach that limit together, so the size of the body
+    that would be sent is checked before the round-trip.
+    """
+    size = len(json.dumps(fields, ensure_ascii=False).encode("utf-8"))
+    if size > _MAX_REQUEST_BODY_BYTES:
+        raise ValueError(
+            f"The request body is {size} bytes as JSON; the provider accepts at most "
+            f"{_MAX_REQUEST_BODY_BYTES} bytes (128 KB) for an event. Reduce the description, the "
+            "metadata or the comments of the attendees."
+        )
 
 
 def _project_calendar(payload: dict) -> dict:
@@ -1002,6 +1039,8 @@ def register(mcp: FastMCP) -> None:
         if norm_client_id is not None:
             kwargs["client_id"] = norm_client_id
 
+        _check_request_body({key: value for key, value in kwargs.items() if key != "inbox_id"})
+
         # SDK-level retries are disabled: a mutation must reach the
         # provider exactly once, and the caller decides whether a repeat
         # is safe.
@@ -1158,6 +1197,10 @@ def register(mcp: FastMCP) -> None:
         if attendees is not None:
             kwargs["attendees"] = _validate_attendees(attendees)
 
+        _check_request_body(
+            {key: value for key, value in kwargs.items() if key not in ("inbox_id", "event_id", "if_match")}
+        )
+
         # SDK-level retries are disabled: a mutation must reach the
         # provider exactly once, and the caller decides whether a repeat
         # is safe.
@@ -1257,8 +1300,9 @@ def register(mcp: FastMCP) -> None:
         Only an event that came as an invitation by email to this inbox can
         be answered — an event the inbox organizes itself is not an
         invitation. ``event_id`` is the UUID of the event, or the dated id
-        of one date of a series (``<uuid>_tYYYYMMDDTHHMMSS``) to answer for
-        that date only. An invitation waiting for an answer is listed with
+        of one date of a series (``<uuid>_tYYYYMMDDTHHMMSS`` for a timed
+        date, ``<uuid>_dYYYYMMDD`` for an all-day date) to answer for that
+        date only. An invitation waiting for an answer is listed with
         ``response_status`` set to ``needs_action``.
 
         ``if_match`` makes the answer conditional: pass the ``etag`` of the

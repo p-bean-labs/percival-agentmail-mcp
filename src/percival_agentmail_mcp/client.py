@@ -96,6 +96,20 @@ CALENDAR_TOOL_PERMISSIONS: dict[str, str] = {
 # caller — only the HTTP status, the semantic code and the local guidance.
 STRICT_ERROR_TOOLS: frozenset[str] = frozenset(CALENDAR_TOOL_PERMISSIONS)
 
+# The Calendar *mutations* are made exactly once: neither the tool nor
+# the SDK retries them, because a repeat may not be safe. The Calendar
+# *reads* are safe to repeat and are retried by the tool, so the hint
+# about what the server already did has to differ between the two
+# groups.
+CALENDAR_MUTATION_TOOLS: frozenset[str] = frozenset(
+    {
+        "create_calendar_event",
+        "update_calendar_event",
+        "delete_calendar_event",
+        "respond_to_calendar_event",
+    }
+)
+
 # Local guidance for the semantic codes documented by the provider at
 # https://docs.agentmail.to/calendar-reference#errors. Keyed by the
 # machine-readable code so the mapping does not depend on the HTTP status.
@@ -125,6 +139,10 @@ CALENDAR_ERROR_GUIDANCE: dict[str, str] = {
     "precondition_failed": (
         "The resource changed since the etag was read. Read it again with consistency='primary' and "
         "retry with the new etag."
+    ),
+    "payload_too_large": (
+        "The request body exceeds the 128 KB the provider accepts for an event. Reduce the "
+        "description, the metadata or the comments of the attendees."
     ),
 }
 
@@ -165,6 +183,14 @@ CALENDAR_MUTATION_GUIDANCE: dict[str, dict[str, str]] = {
             "another way."
         ),
         "event_expired": ("The date ended more than 30 days ago or was removed from its series. Nothing was created."),
+        "recurrence_density_limit": (
+            "The rule produces more than 730 dates in some 90-day window. Simplify the rule — for "
+            "example by adding COUNT or UNTIL. Nothing was created."
+        ),
+        "materialization_failed": (
+            "The rule's first date could not be found within the evaluation bound. Add COUNT or UNTIL "
+            "to the rule, or simplify it. Nothing was created."
+        ),
     },
     "update_calendar_event": {
         "precondition_failed": (
@@ -172,8 +198,10 @@ CALENDAR_MUTATION_GUIDANCE: dict[str, dict[str, str]] = {
             "mail_get_calendar_event(consistency='primary') and retry with the new etag."
         ),
         "race_condition": (
-            "A concurrent change conflicted with this one and nothing was changed. Re-read the event "
-            "and retry the same update."
+            "A concurrent change conflicted with this one, or the series reached its limit of edited "
+            "dates (730 individual dates or 64 future edits), and nothing was changed. Re-read the "
+            "event and retry the same update; retrying cannot help once the limit of the series is "
+            "reached."
         ),
         "rate_limit_exceeded": (
             "The request exceeded a rate limit, or the invitations it would send exceed a send limit. "
@@ -202,6 +230,18 @@ CALENDAR_MUTATION_GUIDANCE: dict[str, dict[str, str]] = {
         "event_expired": (
             "The date ended more than 30 days ago or was removed from its series, so it can no longer "
             "be changed. Nothing was changed."
+        ),
+        "recurrence_density_limit": (
+            "The rule produces more than 730 dates in some 90-day window. Simplify the rule — for "
+            "example by adding COUNT or UNTIL. Nothing was changed."
+        ),
+        "materialization_failed": (
+            "The rule's first date could not be found within the evaluation bound. Add COUNT or UNTIL "
+            "to the rule, or simplify it. Nothing was changed."
+        ),
+        "future_edit_start_move_not_supported": (
+            "A change that also moves the later dates of a series cannot move the start. Change the "
+            "series itself, or change that single date on its own. Nothing was changed."
         ),
     },
     "delete_calendar_event": {
@@ -666,14 +706,15 @@ class AgentMailClientWrapper:
 
             # The Calendar tools do NOT echo the provider's ``message`` /
             # ``fix`` / body (§4.2 of the refactor plan): their envelope
-            # carries the HTTP code, the semantic code and the local
-            # guidance only.
+            # carries the HTTP status and the local guidance only — the
+            # guidance names the semantic code, but the code itself is
+            # not repeated as a field.
             strict = tool_name in STRICT_ERROR_TOOLS
 
             hint = ""
             if status_code is not None:
                 if status_code in RETRYABLE_STATUS:
-                    if strict:
+                    if tool_name in CALENDAR_MUTATION_TOOLS:
                         # The Calendar mutations are made exactly once:
                         # neither the tool nor the SDK retries them, so
                         # the envelope must not claim that a retry already

@@ -1686,6 +1686,144 @@ async def test_the_provider_message_is_not_echoed_by_a_mutation() -> None:
 
 
 @pytest.mark.asyncio
+async def test_create_rejects_a_body_over_the_provider_limit() -> None:
+    """The provider accepts at most 128 KB of JSON for an event."""
+    ctx = _make_context()
+
+    with respx.mock(base_url="https://api.agentmail.to", assert_all_called=False) as rmock:
+        route = _events_route(rmock)
+        result = await _tool_fn("mail_create_calendar_event")(
+            ctx,
+            title="Weekly sync",
+            start="2026-10-07T09:00:00",
+            end="2026-10-07T10:00:00",
+            attendees=[{"email": f"a{index}@example.com", "comment": "x" * 4000} for index in range(40)],
+        )
+
+        assert route.call_count == 0
+
+    parsed = json.loads(result)
+    assert parsed["code"] == "VALIDATION"
+    assert "128 KB" in parsed["message"]
+
+
+@pytest.mark.asyncio
+async def test_create_rejects_a_year_out_of_the_documented_range() -> None:
+    """The provider accepts years from 1900 to 9999."""
+    ctx = _make_context()
+
+    with respx.mock(base_url="https://api.agentmail.to", assert_all_called=False) as rmock:
+        route = _events_route(rmock)
+        result = await _tool_fn("mail_create_calendar_event")(
+            ctx,
+            title="Weekly sync",
+            start="0100-01-01T09:00:00",
+            end="0100-01-01T10:00:00",
+        )
+
+        assert route.call_count == 0
+
+    assert "years from 1900 to 9999" in json.loads(result)["message"]
+
+
+@pytest.mark.asyncio
+async def test_create_keeps_the_extra_keys_of_a_recurrence() -> None:
+    """The recurrence travels to the provider as the caller wrote it."""
+    ctx = _make_context()
+
+    with respx.mock(base_url="https://api.agentmail.to", assert_all_called=False) as rmock:
+        route = _events_route(rmock)
+        await _tool_fn("mail_create_calendar_event")(
+            ctx,
+            title="Weekly sync",
+            start="2026-10-07T09:00:00",
+            end="2026-10-07T10:00:00",
+            recurrence={"rule": "FREQ=WEEKLY;BYDAY=MO", "truncate_before": "2026-12-01"},
+        )
+
+    assert json.loads(route.calls[0].request.content)["recurrence"] == {
+        "rule": "FREQ=WEEKLY;BYDAY=MO",
+        "truncate_before": "2026-12-01",
+    }
+
+
+@pytest.mark.asyncio
+async def test_create_keeps_the_extra_keys_of_an_attendee() -> None:
+    """The attendee travels to the provider as the caller wrote it."""
+    ctx = _make_context()
+
+    with respx.mock(base_url="https://api.agentmail.to", assert_all_called=False) as rmock:
+        route = _events_route(rmock)
+        await _tool_fn("mail_create_calendar_event")(
+            ctx,
+            title="Weekly sync",
+            start="2026-10-07T09:00:00",
+            end="2026-10-07T10:00:00",
+            attendees=[{"email": "jane@example.com", "name": "Jane Doe", "custom": "kept"}],
+        )
+
+    assert json.loads(route.calls[0].request.content)["attendees"] == [
+        {"email": "jane@example.com", "name": "Jane Doe", "custom": "kept"}
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_payload_that_is_too_large_is_explained() -> None:
+    """A 413 tells the caller which fields to shrink."""
+    ctx = _make_context()
+
+    with respx.mock(base_url="https://api.agentmail.to", assert_all_called=False) as rmock:
+        route = _events_route(rmock)
+        route.respond(413, json=_error_body("payload_too_large"))
+        result = await _tool_fn("mail_create_calendar_event")(
+            ctx,
+            title="Weekly sync",
+            start="2026-10-07T09:00:00",
+            end="2026-10-07T10:00:00",
+        )
+
+    parsed = json.loads(result)
+    assert parsed["code"] == 413
+    assert "128 KB" in parsed["message"]
+
+
+@pytest.mark.asyncio
+async def test_a_dense_recurrence_is_explained() -> None:
+    """A 409 ``recurrence_density_limit`` asks for a simpler rule."""
+    ctx = _make_context()
+
+    with respx.mock(base_url="https://api.agentmail.to", assert_all_called=False) as rmock:
+        route = _events_route(rmock)
+        route.respond(409, json=_error_body("recurrence_density_limit"))
+        result = await _tool_fn("mail_create_calendar_event")(
+            ctx,
+            title="Weekly sync",
+            start="2026-10-07T09:00:00",
+            end="2026-10-07T10:00:00",
+            recurrence={"rule": "FREQ=DAILY"},
+        )
+
+    parsed = json.loads(result)
+    assert parsed["code"] == 409
+    assert "730 dates" in parsed["message"]
+
+
+@pytest.mark.asyncio
+async def test_a_calendar_read_still_reports_the_exhausted_retries() -> None:
+    """The reads are retried, so their envelope keeps saying so."""
+    ctx = _make_context()
+
+    with respx.mock(base_url="https://api.agentmail.to", assert_all_called=False) as rmock:
+        route = rmock.route().respond(500, json=_error_body("internal"))
+        result = await _tool_fn("mail_get_calendar")(ctx)
+
+        assert route.call_count > 1
+
+    parsed = json.loads(result)
+    assert "retries have already been exhausted" in parsed["message"]
+
+
+@pytest.mark.asyncio
 async def test_the_semantic_code_is_read_from_a_dict_body() -> None:
     """A bare ``ApiError`` carries the code in a plain dict."""
     wrapper = AgentMailClientWrapper(api_key=API_KEY)
@@ -1738,7 +1876,7 @@ async def test_a_mutation_does_not_claim_that_it_retried() -> None:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("status", [409, 429, 500, 502, 503])
+@pytest.mark.parametrize("status", [408, 409, 429, 500, 502, 503, 504])
 @pytest.mark.asyncio
 async def test_a_mutation_is_attempted_once(status: int) -> None:
     """A transient failure of a mutation is not repeated."""
