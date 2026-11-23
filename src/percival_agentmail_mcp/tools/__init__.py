@@ -6,7 +6,7 @@ The aggregator in this ``__init__`` calls them all in order.
 
 from mcp.server.fastmcp import FastMCP
 
-from percival_agentmail_mcp.tools import drafts, inbox, messages, status, threads, version
+from percival_agentmail_mcp.tools import calendar, drafts, inbox, messages, status, threads, version
 
 
 def register_tools(mcp: FastMCP) -> None:
@@ -15,5 +15,6 @@ def register_tools(mcp: FastMCP) -> None:
     messages.register(mcp)
     threads.register(mcp)
     drafts.register(mcp)
+    calendar.register(mcp)
     status.register(mcp)
     version.register(mcp)

@@ -97,7 +97,7 @@ def with_agentmail(fn: F) -> F:
             affected = {
                 k: v
                 for k, v in kwargs.items()
-                if isinstance(v, (str, int)) and k in {"message_id", "thread_id", "draft_id", "inbox_id"}
+                if isinstance(v, (str, int)) and k in {"message_id", "thread_id", "draft_id", "inbox_id", "event_id"}
             }
             return client.format_error(
                 e,
