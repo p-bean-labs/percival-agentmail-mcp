@@ -97,6 +97,38 @@ EVENT_LIST_PAYLOAD = {
     "events": [RICH_EVENT_PAYLOAD],
 }
 
+# The agenda returns *summary* items: the provider omits ``description``,
+# ``metadata`` and ``attendees`` from them, but keeps ``response_status``
+# and ``attendee_count``. The fixture proves the two listings have
+# distinct shapes.
+AGENDA_LIST_PAYLOAD = {
+    "count": 1,
+    "limit": 25,
+    "events": [
+        {
+            "event_id": EVENT_UUID,
+            "kind": "single",
+            "title": "Weekly sync",
+            "status": "confirmed",
+            "all_day": False,
+            "start": "2026-10-07T09:00:00",
+            "end": "2026-10-07T10:00:00",
+            "timezone": "America/Sao_Paulo",
+            "duration_mode": "exact",
+            "duration_value": 3600000,
+            "start_at": "2026-10-07T12:00:00Z",
+            "end_at": "2026-10-07T13:00:00Z",
+            "attendee_count": 2,
+            "response_status": "needs_action",
+            "uid": "uid-1",
+            "sequence": 0,
+            "source": "email",
+            "created_at": "2026-01-01T00:00:00Z",
+            "updated_at": "2026-01-02T00:00:00Z",
+        }
+    ],
+}
+
 
 def _make_context() -> _FakeMCPContext:
     """Lifespan context with a real wrapper (real underlying SDK)."""
@@ -121,7 +153,9 @@ def _events_route(rmock: respx.MockRouter, payload: dict | None = None) -> respx
 
 
 def _agenda_route(rmock: respx.MockRouter, payload: dict | None = None) -> respx.Route:
-    return rmock.get(path__regex=r"/v0/inboxes/[^/]+/calendar/agenda$").respond(200, json=payload or EVENT_LIST_PAYLOAD)
+    return rmock.get(path__regex=r"/v0/inboxes/[^/]+/calendar/agenda$").respond(
+        200, json=payload if payload is not None else AGENDA_LIST_PAYLOAD
+    )
 
 
 def _event_route(rmock: respx.MockRouter, payload: dict | None = None) -> respx.Route:
@@ -686,6 +720,94 @@ async def test_the_inbox_address_is_masked_whatever_its_case() -> None:
     payload = dict(
         RICH_EVENT_PAYLOAD,
         attendees=[{"email": "agent@agentmail.to", "name": "The Agent"}],
+    )
+
+    with respx.mock(base_url="https://api.agentmail.to") as rmock:
+        _event_route(rmock, payload)
+        result = await _tool_fn("mail_get_calendar_event")(ctx, event_id=EVENT_UUID)
+
+    parsed = json.loads(result)
+    assert parsed["attendees"][0]["email"] == "[redacted]"
+
+
+@pytest.mark.asyncio
+async def test_the_agenda_returns_its_own_summary_shape() -> None:
+    """The agenda and the stored events have distinct responses.
+
+    The provider omits ``description``, ``metadata`` and ``attendees``
+    from an agenda item and keeps ``response_status`` — the invitation
+    waiting for a reply.
+    """
+    ctx = _make_context()
+
+    with respx.mock(base_url="https://api.agentmail.to") as rmock:
+        _agenda_route(rmock)
+        result = await _tool_fn("mail_list_calendar_agenda")(ctx)
+
+    parsed = json.loads(result)
+    item = parsed["events"][0]
+    assert item["event_id"] == EVENT_UUID
+    assert item["response_status"] == "needs_action"
+    assert item["attendee_count"] == 2
+    assert "description" not in item
+    assert "metadata" not in item
+    assert "attendees" not in item
+    # The title is still external text and is still fenced.
+    assert FENCE_START in item["title"]
+    # The cursor of the agenda is absent when the provider sends none.
+    assert "next_page_token" not in parsed
+
+
+@pytest.mark.asyncio
+async def test_the_stored_events_keep_the_full_object() -> None:
+    """The stored listing keeps what the agenda leaves out."""
+    ctx = _make_context()
+
+    with respx.mock(base_url="https://api.agentmail.to") as rmock:
+        _events_route(rmock)
+        result = await _tool_fn("mail_list_calendar_events")(ctx)
+
+    parsed = json.loads(result)
+    item = parsed["events"][0]
+    assert item["description"]
+    assert item["metadata"]
+    assert item["attendees"]
+    assert "response_status" in item
+
+
+@pytest.mark.asyncio
+async def test_nested_extras_of_the_sdk_are_dropped() -> None:
+    """``Attendee`` and ``Recurrence`` are ``extra='allow'`` too."""
+    ctx = _make_context()
+    payload = {
+        **EVENT_LIST_PAYLOAD,
+        "events": [
+            {
+                **RICH_EVENT_PAYLOAD,
+                "attendees": [{"email": "jane@example.com", "name": "Jane", "unknown_attendee_field": "leak"}],
+                "recurrence": {"rule": "FREQ=WEEKLY", "unknown_recurrence_field": "leak"},
+            }
+        ],
+    }
+
+    with respx.mock(base_url="https://api.agentmail.to") as rmock:
+        _events_route(rmock, payload)
+        result = await _tool_fn("mail_list_calendar_events")(ctx)
+
+    assert "leak" not in result
+    parsed = json.loads(result)
+    attendee = parsed["events"][0]["attendees"][0]
+    assert set(attendee) == {"email", "name"}
+    assert parsed["events"][0]["recurrence"] == {"rule": "FREQ=WEEKLY"}
+
+
+@pytest.mark.asyncio
+async def test_the_inbox_address_is_masked_in_every_case() -> None:
+    """The address is masked whatever the case the provider echoes it in."""
+    ctx = _make_context()
+    payload = dict(
+        RICH_EVENT_PAYLOAD,
+        attendees=[{"email": "AGENT@AGENTMAIL.TO", "name": "The Agent"}],
     )
 
     with respx.mock(base_url="https://api.agentmail.to") as rmock:

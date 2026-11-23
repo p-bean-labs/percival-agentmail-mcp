@@ -99,6 +99,13 @@ _EVENT_FIELDS = (
 # caller feeds back on the next call.
 _EVENT_LIST_FIELDS = ("count", "limit", "next_page_token", "events")
 
+# Nested objects are projected too: ``Attendee`` and ``Recurrence`` are
+# ``extra="allow"`` in the SDK, so an unknown field of the provider would
+# otherwise reach the caller through the event.
+_ATTENDEE_FIELDS = ("email", "name", "status", "role", "comment", "responded_at")
+_RECURRENCE_FIELDS = ("rule", "exdates", "rdates", "truncate_before")
+_RECURRENCE_PERIOD_FIELDS = ("start", "end", "duration")
+
 
 def _normalize_consistency(value: str | None) -> str | None:
     """Validate the ``consistency`` argument before it reaches the provider."""
@@ -200,9 +207,34 @@ def _project_calendar(payload: dict) -> dict:
     return {key: payload[key] for key in _CALENDAR_FIELDS if key in payload}
 
 
+def _project_attendee(payload: dict) -> dict:
+    """Keep only the documented fields of an attendee."""
+    return {key: payload[key] for key in _ATTENDEE_FIELDS if key in payload}
+
+
+def _project_recurrence(payload: dict) -> dict:
+    """Keep only the documented fields of a stored recurrence."""
+    projected = {key: payload[key] for key in _RECURRENCE_FIELDS if key in payload}
+    rdates = projected.get("rdates")
+    if isinstance(rdates, list):
+        # An RDATE is either a wall-clock time or a period.
+        projected["rdates"] = [
+            {key: item[key] for key in _RECURRENCE_PERIOD_FIELDS if key in item} if isinstance(item, dict) else item
+            for item in rdates
+        ]
+    return projected
+
+
 def _project_event(payload: dict) -> dict:
     """Keep only the documented fields of an event."""
-    return {key: payload[key] for key in _EVENT_FIELDS if key in payload}
+    projected = {key: payload[key] for key in _EVENT_FIELDS if key in payload}
+    attendees = projected.get("attendees")
+    if isinstance(attendees, list):
+        projected["attendees"] = [_project_attendee(attendee) for attendee in attendees if isinstance(attendee, dict)]
+    recurrence = projected.get("recurrence")
+    if isinstance(recurrence, dict):
+        projected["recurrence"] = _project_recurrence(recurrence)
+    return projected
 
 
 def _project_event_list(payload: dict) -> dict:
@@ -236,7 +268,7 @@ def _render(
     redact_values = (config.api_key,)
     if redact_inbox:
         inbox = str(config.inbox_id)
-        redact_values = (config.api_key, inbox, inbox.lower())
+        redact_values = (config.api_key, inbox, inbox.lower(), inbox.upper())
     sanitized = client.sanitize_payload(payload, redact_values=redact_values)
     return json.dumps(client.fence_calendar_payload(sanitized), indent=2)
 
