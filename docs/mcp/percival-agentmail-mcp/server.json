@@ -3,7 +3,7 @@
   "name": "io.github.p-bean-labs/percival-agentmail-mcp",
   "title": "Percival AgentMail MCP",
   "description": "MCP server for managing an AgentMail inbox through tools and prompts.",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "repository": {
     "url": "https://github.com/bill-kopp-ai-dev/percival.OS",
     "source": "github",
@@ -12,8 +12,8 @@
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "docker.io/pbeanlabs/percival-agentmail-mcp:0.4.0",
-      "version": "0.4.0",
+      "identifier": "docker.io/pbeanlabs/percival-agentmail-mcp:0.5.0",
+      "version": "0.5.0",
       "transport": {
         "type": "stdio"
       },

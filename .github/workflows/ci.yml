@@ -76,6 +76,14 @@ jobs:
           --secret-file AGENTMAIL_API_KEY=ci-synthetic-api-key
           --secret-file AGENTMAIL_INBOX_ID=ci-agent@agentmail.to
           --expected-tool mail_get_status
+          --expected-tool mail_get_calendar
+          --expected-tool mail_list_calendar_events
+          --expected-tool mail_list_calendar_agenda
+          --expected-tool mail_get_calendar_event
+          --expected-tool mail_create_calendar_event
+          --expected-tool mail_update_calendar_event
+          --expected-tool mail_delete_calendar_event
+          --expected-tool mail_respond_to_calendar_event
           --safe-tool mail_get_status
           --expected-uid 1000
           --compose-service server

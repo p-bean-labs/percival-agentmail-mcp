@@ -4,7 +4,180 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/),
 versioning follows [SemVer](https://semver.org/).
 
-## Unreleased — 2026-10-31
+## [0.5.0] — 2026-11-23
+
+The public surface grows from 24 to **32 tools** and 3 prompts. The 24
+existing tools keep their names, their schemas and their error envelope;
+the only intentional output change is the projected `mail_update_inbox`
+response described below.
+
+### Added — Calendar (8 tools)
+
+Every AgentMail inbox owns one calendar. The new tools cover four reads
+and four mutations:
+
+| Tool | Permission | Provider operation |
+|---|---|---|
+| `mail_get_calendar` | `calendar_read` | `inboxes.calendar.get` |
+| `mail_list_calendar_events` | `calendar_event_read` | `inboxes.calendar.list_events` |
+| `mail_list_calendar_agenda` | `calendar_event_read` | `inboxes.calendar.get_agenda` |
+| `mail_get_calendar_event` | `calendar_event_read` | `inboxes.calendar.get_event` |
+| `mail_create_calendar_event` | `calendar_event_create` | `inboxes.calendar.create_event` |
+| `mail_update_calendar_event` | `calendar_event_update` | `inboxes.calendar.update_event` |
+| `mail_delete_calendar_event` | `calendar_event_delete` | `inboxes.calendar.delete_event` |
+| `mail_respond_to_calendar_event` | `calendar_event_update` | `inboxes.calendar.respond_to_event` |
+
+- **Stored events vs. agenda.** `mail_list_calendar_events` lists the
+  events *stored* on the calendar — one item per one-off or recurring
+  event plus one item per individually edited date of a series, cancelled
+  events included, ordered by most recently updated.
+  `mail_list_calendar_agenda` lists every date *in a window*, with the
+  dates of recurring events expanded and cancelled dates left out, ordered
+  by start. Agenda items are summaries: they omit `description`,
+  `metadata` and `attendees`.
+- **Window and cursors.** `after` and `before` are absolute instants and
+  must carry an explicit UTC offset; the window is at most 366 days and
+  `after` must be strictly before `before`. Both listings are paginated
+  and read one page per call: pass the `next_page_token` of a response as
+  `page_token`. `limit` defaults to the server's configured maximum (25)
+  and is capped at 50. `include_overlapping` controls whether events
+  already running at `after` are included (included by default).
+- **Consistency.** `mail_get_calendar`, `mail_get_calendar_event` and
+  `mail_list_calendar_agenda` accept `consistency="primary"` to read the
+  latest state right after a write; `eventual` remains the default.
+  `mail_list_calendar_events` has no primary read.
+- **Conditional writes.** `mail_update_calendar_event`,
+  `mail_delete_calendar_event` and `mail_respond_to_calendar_event`
+  accept `if_match` with the `etag` of the event; a concurrent change
+  makes the provider answer HTTP 412. `mail_delete_calendar_event` also
+  accepts `idempotency_key` (1 to 128 visible ASCII characters).
+- **Event identifiers.** A plain UUID addresses a one-off event or the
+  definition of a series; `<uuid>_tYYYYMMDDTHHMMSS` and
+  `<uuid>_dYYYYMMDD` address one timed or all-day date of a series. A
+  dated id acts on that single date and rejects `all_day`, `timezone`
+  and `recurrence`; for a UUID, `start` and `end` must be sent together
+  and changing `all_day` requires `start`, `end` and `timezone` in the
+  same call.
+- **Local validation, before the round-trip.** The `start` / `end` pair
+  (format and order, with an inclusive `end` for an all-day event), the
+  IANA time zone, the event status, the duration mode, the response
+  status, the identifier shape, the documented field limits (title 1–1000
+  characters, location 1024, description 65 536 UTF-8 bytes, metadata
+  16 384 bytes as JSON, 100 attendees, attendee name 256 characters,
+  comment 4096 UTF-8 bytes, `idempotency_key` 1–128 visible ASCII) and
+  the 128 KB request-body ceiling are checked locally, so a bad input
+  costs zero HTTP calls and returns an actionable `VALIDATION` envelope.
+- **Omitted vs. explicit null.** On `mail_update_calendar_event`, an
+  omitted `description`, `location`, `metadata` or `recurrence` leaves the
+  stored value alone; an explicit `null` clears it. A null `recurrence`
+  turns a series into a one-off event when no date of it was edited
+  individually.
+- **Projected and sanitized output.** The Calendar responses keep the
+  fields a caller needs for a later conditional write (event ids, page
+  tokens, `etag`, times and status) and drop the extra fields the SDK
+  may carry. Free text — `title`, `description`, `location`, attendee
+  names and comments, and the arbitrary JSON of `metadata` — is fenced
+  like an email body, in the direct object, in `events[]` and in the
+  `event` of a mutation, including a cancelled date. The inbox address
+  and the API key are masked everywhere, including inside nested
+  objects.
+
+### Added — inbox status and signature
+
+- **`mail_update_inbox`** gains three optional fields:
+  - **`status`** (`"active"` | `"deactivated"`) — a deactivated inbox
+    does not receive incoming mail (messages that arrive while it is
+    deactivated are discarded and are *not* delivered after
+    reactivation), does not send outgoing mail and does not deliver
+    scheduled drafts. Reactivation with `status="active"` does not
+    resend the scheduled drafts that failed while the inbox was
+    deactivated.
+  - **`signature`** (`{"text": ..., "html": ...}`) — the signature
+    AgentMail appends to every message the inbox sends. `text` is
+    required (up to 1000 characters), `html` is optional (up to 4000).
+  - **`clear_signature`** (`bool`, default `false`) — removes the
+    signature. It cannot be combined with `signature`.
+- Omitting `signature` — or passing `null` — **preserves** the existing
+  signature: the key does not reach the wire. `clear_signature=true`
+  sends exactly `{"signature": null}`, including when it is the only
+  change in the PATCH. A `signature` together with `clear_signature=true`
+  is rejected, as is an update with no effective field.
+- **`mail_get_inbox_info`** reports `status` (`"active"` | `"deactivated"`);
+  a missing status from the provider is reported as `"active"`. Its
+  projection stays restricted to `display_name`, `created_at`,
+  `updated_at` and `status`.
+- A send against a deactivated inbox (HTTP 403, `inbox_deactivated`)
+  keeps the MCP envelope and gains local guidance: the inbox cannot
+  receive or send, scheduled drafts are not delivered, and the fix is
+  `mail_update_inbox(status="active")`.
+
+### Changed — the AgentMail SDK moves to 2.0.26
+
+- `pyproject.toml` requires `agentmail>=2.0.26,<3.0.0` and `uv.lock`
+  resolves exactly 2.0.26. The diff of the lock is restricted to the
+  `agentmail` package (version, hashes and the `anyio` dependency edge)
+  and to the `requires-dist` of the project: no transitive version moved
+  (`anyio 4.14.2`, `httpx 0.28.1`, `pydantic 2.13.4`,
+  `pydantic-core 2.46.4` are unchanged).
+- The obsolete shim that translated a `TypeError` on `metadata` for
+  0.5.x wheels is removed: `metadata` is supported natively by the
+  pinned SDK, and the wire-level test now requires a successful PATCH
+  carrying `metadata` in the JSON actually sent.
+- 20 of the 21 async methods used by the tools keep an identical
+  signature; `inboxes.update` adds the optional `status`,
+  `deactivate_at` and `signature`.
+
+### Changed — intentional output changes on the existing tools
+
+- **`mail_update_inbox` now returns a projection** instead of the whole
+  SDK model. The fields consumed by callers are preserved (`pod_id`,
+  `inbox_id`, `email`, `display_name`, `client_id`, `metadata`,
+  `created_at`, `updated_at`), `status` and `signature` are added, the
+  extra fields the SDK may carry are dropped, and sensitive values are
+  masked also inside nested fields (`metadata` and the signature body).
+- **`mail_read_message` and `mail_list_messages`** may now carry
+  `calendar_event_id`, `authentication_results`, `agent_armor`,
+  `opened_at` and `track_opens` when the provider fills them.
+  `calendar_event_id` is how an invitation is located for
+  `mail_respond_to_calendar_event`. All of them are optional additions —
+  `mail_get_inbox_info` does not change.
+- **`mail_update_inbox` is never retried** by the SDK: it now passes
+  `request_options={"max_retries": 0}`, so a transient failure is a
+  single attempt.
+
+### Changed — retries and errors on the new operations
+
+- The four Calendar **mutations** are made **exactly once**: the tool
+  does not use `@retryable` and every SDK call carries
+  `request_options={"max_retries": 0}`. The four Calendar **reads** stay
+  retryable, because repeating them is safe.
+- The Calendar error envelope keeps the HTTP status in `code` and the
+  MCP shape, but does **not** echo the provider's `message`, `fix` or
+  body, and carries no `upstream_details`. The server names the
+  semantic code and adds local guidance instead — the required
+  permission for `missing_permission`, the re-read recipe for
+  `precondition_failed`, the 366-day limit for `query_range_too_wide`,
+  the regional restriction for `forbidden`, the size recipe for
+  `payload_too_large` and the per-operation recipe for an uncertain
+  result (`idempotency_conflict`, `race_condition` on a create,
+  `not_found` after a delete).
+- A retryable status says what actually happened: the Calendar reads
+  report that the retries were exhausted, while the Calendar mutations
+  report that the call was made once and was not retried, and tell the
+  caller to check the current state before invoking the tool again.
+
+### Changed — version and metadata aligned to 0.5.0
+
+- `pyproject.toml`, the project entry of `uv.lock`, `README.md`,
+  `docs/mcp/percival-agentmail-mcp/server.json` and
+  `docs/mcp/percival-agentmail-mcp/pblabs.app.yaml` now report
+  **0.5.0**, and the OCI identifier in `server.json` points at the
+  `0.5.0` tag. The `docker-compose.yml` build argument was aligned too.
+- The lock keeps its `revision = 3`, because the `uv 0.5.11` release
+  pinned in the `Dockerfile` does not read the newer lock format.
+- The CI smoke now requires the eight Calendar tools to be present in
+  the `tools/list` response of the container, in addition to the existing
+  safe call.
 
 ### Fixed
 
