@@ -59,6 +59,69 @@ SAFE_ERROR_MESSAGES: dict[int, str] = {
 RETRYABLE_STATUS = {408, 429, 500, 502, 503, 504}
 RETRYABLE_EXCEPTIONS = (httpx.TimeoutException, httpx.ConnectError, httpx.RemoteProtocolError)
 
+# Local guidance for provider errors we can explain better than the
+# generic status-code message. Keyed by ``(http_status, semantic_code)``
+# — the semantic code is the machine-readable token the provider puts
+# in the error body (``code`` or ``name``).
+#
+# ``inbox_deactivated`` is the one the inbox feature needs today: the
+# upstream rejects sends from a deactivated inbox with HTTP 403, and a
+# bare "Permission denied" leaves the caller with no idea that the fix
+# is a status change on the inbox itself.
+LOCAL_ERROR_GUIDANCE: dict[tuple[int, str], str] = {
+    (403, "inbox_deactivated"): (
+        "This inbox is deactivated: it cannot receive or send email, and scheduled drafts are not "
+        "delivered. Reactivate it with mail_update_inbox(status='active'). Messages that arrived "
+        "while the inbox was deactivated are discarded and are not delivered after reactivation."
+    ),
+}
+
+
+def redact_secrets(value: Any, redact_values: tuple[str, ...]) -> Any:
+    """Return ``value`` with every occurrence of the given secrets masked.
+
+    Strings are masked in place — the raw secret and its URL-encoded
+    forms (``quote`` / ``quote_plus``) — because upstream payloads may
+    echo a credential back in an encoded form. Dicts and lists are
+    traversed recursively, so secrets nested inside ``metadata`` or
+    other structured fields are protected too.
+    """
+    if not redact_values:
+        return value
+
+    def _redact(item: Any) -> Any:
+        if isinstance(item, str):
+            for sensitive in redact_values:
+                if sensitive:
+                    for candidate in (sensitive, quote(sensitive, safe=""), quote_plus(sensitive)):
+                        item = item.replace(candidate, "[redacted]")
+            return item
+        if isinstance(item, dict):
+            return {key: _redact(sub) for key, sub in item.items()}
+        if isinstance(item, list):
+            return [_redact(sub) for sub in item]
+        return item
+
+    return _redact(value)
+
+
+def extract_semantic_code(body: Any) -> str | None:
+    """Return the provider's machine-readable error code, if any.
+
+    The SDK surfaces the upstream body in three shapes: a Pydantic model
+    (``ErrorResponse`` and friends), a plain ``dict`` (endpoints that
+    raise a bare ``ApiError``) or a string. The semantic token lives in
+    ``code`` and is repeated in ``name``; both are checked so the
+    mapping does not depend on which shape the endpoint produced.
+    """
+    if body is None or isinstance(body, str):
+        return None
+    for attribute in ("code", "name"):
+        value = body.get(attribute) if isinstance(body, dict) else getattr(body, attribute, None)
+        if isinstance(value, str) and value:
+            return value
+    return None
+
 
 class RateLimiter:
     """Token-bucket rate limiter for outbound calls (MED-07).
@@ -292,6 +355,16 @@ class AgentMailClientWrapper:
         serialized = self.fence_message_payload(obj)
         return json.dumps(serialized, indent=2, default=_json_default)
 
+    def sanitize_payload(self, payload: Any, *, redact_values: tuple[str, ...]) -> Any:
+        """Mask secret values inside a *successful* response payload.
+
+        ``format_error`` already redacts secrets from the error
+        envelope; this is the counterpart for success paths, where the
+        provider may echo a credential back inside a structured field
+        (for example ``metadata``). Nested dicts and lists are covered.
+        """
+        return redact_secrets(payload, redact_values)
+
     def format_error(
         self,
         e: Exception,
@@ -322,21 +395,7 @@ class AgentMailClientWrapper:
 
         def _with_meta(payload: dict[str, Any]) -> str:
             payload.update(meta)
-
-            def _redact(value: Any) -> Any:
-                if isinstance(value, str):
-                    for sensitive in redact_values:
-                        if sensitive:
-                            for candidate in (sensitive, quote(sensitive, safe=""), quote_plus(sensitive)):
-                                value = value.replace(candidate, "[redacted]")
-                    return value
-                if isinstance(value, dict):
-                    return {key: _redact(item) for key, item in value.items()}
-                if isinstance(value, list):
-                    return [_redact(item) for item in value]
-                return value
-
-            return json.dumps(_redact(payload), indent=2)
+            return json.dumps(redact_secrets(payload, redact_values), indent=2)
 
         if isinstance(e, ApiError):
             status_code = e.status_code
@@ -410,6 +469,15 @@ class AgentMailClientWrapper:
                         truncated = joined[:600].rstrip()
                         suffix = "…"
                     message = f"{message} Upstream: {truncated}{suffix}"
+
+            # Local guidance for errors we can explain better than the
+            # bare status code (e.g. a send against a deactivated inbox).
+            # The envelope keeps the HTTP ``code`` untouched; only the
+            # human-readable part gains the actionable hint.
+            semantic_code = extract_semantic_code(upstream_body)
+            guidance = LOCAL_ERROR_GUIDANCE.get((status_code or 0, semantic_code or ""))
+            if guidance:
+                message = f"{message} {guidance}"
 
             payload: dict[str, Any] = {
                 "status": "error",
