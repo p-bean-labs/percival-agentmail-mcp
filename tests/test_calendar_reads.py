@@ -944,12 +944,12 @@ async def test_an_unknown_error_falls_back_to_a_sanitized_envelope() -> None:
 
 
 def test_the_four_calendar_reads_are_registered() -> None:
-    """The public surface grows by exactly the four read operations."""
+    """The four read operations are part of the public surface."""
     server = FastMCP("test-calendar-surface")
     register_tools(server)
 
     names = server._tool_manager._tools
-    assert len(names) == 28
+    assert len(names) == 32
     for tool in (
         "mail_get_calendar",
         "mail_list_calendar_events",

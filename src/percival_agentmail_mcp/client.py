@@ -85,6 +85,10 @@ CALENDAR_TOOL_PERMISSIONS: dict[str, str] = {
     "list_calendar_events": "calendar_event_read",
     "list_calendar_agenda": "calendar_event_read",
     "get_calendar_event": "calendar_event_read",
+    "create_calendar_event": "calendar_event_create",
+    "update_calendar_event": "calendar_event_update",
+    "delete_calendar_event": "calendar_event_delete",
+    "respond_to_calendar_event": "calendar_event_update",
 }
 
 # Tools whose error envelope follows the stricter contract of §4.2: the
@@ -122,6 +126,133 @@ CALENDAR_ERROR_GUIDANCE: dict[str, str] = {
         "The resource changed since the etag was read. Read it again with consistency='primary' and "
         "retry with the new etag."
     ),
+}
+
+# Guidance that depends on the *operation*, not only on the semantic code.
+#
+# The four Calendar mutations are the operations with an uncertain result:
+# the caller cannot always tell whether the change landed, and the right
+# next step differs per operation — a create is replayed with the same
+# ``client_id``, a delete is checked with a read, an update is retried
+# after a primary read. The mapping is keyed by the tool name and then by
+# the provider's semantic code; a code that is not listed here falls back
+# to ``CALENDAR_ERROR_GUIDANCE``.
+CALENDAR_MUTATION_GUIDANCE: dict[str, dict[str, str]] = {
+    "create_calendar_event": {
+        "idempotency_conflict": (
+            "This client_id was already used for a create with a different body. Use a new client_id, "
+            "or repeat the original request with the same client_id and the same body to get the "
+            "original event back."
+        ),
+        "race_condition": (
+            "The create conflicted with a concurrent change, or the calendar reached its event limit "
+            "(10,000 events by default). Nothing was created. Retry with the same client_id; if it "
+            "keeps failing, check event_count with mail_get_calendar — retrying cannot succeed once "
+            "the calendar is full."
+        ),
+        "rate_limit_exceeded": (
+            "The request exceeded a rate limit, or the invitations it would send exceed a send limit. "
+            "Nothing was created. Wait for the Retry-After delay when the provider sends one, or "
+            "retry with send_invites=false to create the event without emailing anyone."
+        ),
+        "not_found": (
+            "The inbox does not exist, or a previous create with the same client_id returned an event "
+            "that has since been deleted. The event was not created."
+        ),
+        "calendar_response_invalid": (
+            "The inbox cannot send invitations for this event. send_invites is only allowed on events "
+            "the inbox organizes; create the event with send_invites=false and invite the attendees "
+            "another way."
+        ),
+        "event_expired": ("The date ended more than 30 days ago or was removed from its series. Nothing was created."),
+    },
+    "update_calendar_event": {
+        "precondition_failed": (
+            "The event changed since the etag was read, so nothing was changed. Read it again with "
+            "mail_get_calendar_event(consistency='primary') and retry with the new etag."
+        ),
+        "race_condition": (
+            "A concurrent change conflicted with this one and nothing was changed. Re-read the event "
+            "and retry the same update."
+        ),
+        "rate_limit_exceeded": (
+            "The request exceeded a rate limit, or the invitations it would send exceed a send limit. "
+            "Nothing was changed. Wait for the Retry-After delay when the provider sends one, or "
+            "retry with send_invites=false to change the event without emailing anyone."
+        ),
+        "event_starting": (
+            "The event is starting right now, so its schedule is locked for a few seconds and nothing "
+            "was changed. Retry shortly."
+        ),
+        "event_already_started": (
+            "The event has already started or ended, so only descriptive fields (title, description, "
+            "location, metadata, attendees) can change. Nothing was changed."
+        ),
+        "event_in_progress": (
+            "This series has individually edited dates, so it cannot become a one-off event. Nothing was changed."
+        ),
+        "calendar_response_invalid": (
+            "The inbox does not organize this event, so it cannot send invitations for it. Retry with "
+            "send_invites=false to change the event without emailing anyone."
+        ),
+        "not_found": (
+            "The event or date does not exist, or it was deleted. Nothing was changed. Read the event "
+            "to confirm its current state before trying again."
+        ),
+        "event_expired": (
+            "The date ended more than 30 days ago or was removed from its series, so it can no longer "
+            "be changed. Nothing was changed."
+        ),
+    },
+    "delete_calendar_event": {
+        "not_found": (
+            "The event or date does not exist. This is also what a repeated delete returns once the "
+            "removal has finished, so read the event to confirm whether it is still there before "
+            "treating this as a failure."
+        ),
+        "idempotency_conflict": (
+            "This Idempotency-Key was already used to delete a different event. Delete keys are unique "
+            "across the organization: use a new key, or repeat the original delete with the same key."
+        ),
+        "precondition_failed": (
+            "The event changed since the etag was read, so nothing was deleted. Read it again with "
+            "mail_get_calendar_event(consistency='primary') and retry with the new etag."
+        ),
+        "rate_limit_exceeded": (
+            "The request exceeded a rate limit, or the cancellations it would send exceed a send limit. "
+            "Nothing was deleted. Wait for the Retry-After delay when the provider sends one, or "
+            "retry with send_invites=false to delete without emailing anyone."
+        ),
+        "calendar_response_invalid": (
+            "The inbox does not organize this event, so it cannot send cancellations for it. Retry with "
+            "send_invites=false to delete without emailing anyone."
+        ),
+        "event_expired": (
+            "The date ended more than 30 days ago or was already removed from its series, so there is "
+            "nothing to cancel."
+        ),
+    },
+    "respond_to_calendar_event": {
+        "calendar_response_invalid": (
+            "This event did not come from an invitation to this inbox, so it cannot be answered. Only "
+            "events received by email with the inbox as an attendee accept a response. Nothing was "
+            "changed."
+        ),
+        "precondition_failed": (
+            "The invitation changed since the etag was read, so nothing was changed. Read it again with "
+            "mail_get_calendar_event(consistency='primary') and retry with the new etag."
+        ),
+        "rate_limit_exceeded": (
+            "The request exceeded a rate limit, or the reply email exceeds a send limit. Nothing was "
+            "changed. Wait for the Retry-After delay when the provider sends one, or retry with "
+            "send_reply=false to record the answer without emailing the organizer."
+        ),
+        "not_found": ("The invitation does not exist or is not visible to this API key, so nothing was changed."),
+        "event_expired": (
+            "The date ended more than 30 days ago or was removed from its series, so it can no longer "
+            "be answered. Nothing was changed."
+        ),
+    },
 }
 
 # Token that replaces a fence marker found inside external content. A crafted
@@ -533,13 +664,30 @@ class AgentMailClientWrapper:
             status_code = e.status_code
             logger.error("AgentMail API error %s (%s)", status_code, type(e).__name__)
 
+            # The Calendar tools do NOT echo the provider's ``message`` /
+            # ``fix`` / body (§4.2 of the refactor plan): their envelope
+            # carries the HTTP code, the semantic code and the local
+            # guidance only.
+            strict = tool_name in STRICT_ERROR_TOOLS
+
             hint = ""
             if status_code is not None:
                 if status_code in RETRYABLE_STATUS:
-                    hint = (
-                        " The retries have already been exhausted; please "
-                        "wait a few seconds before invoking this tool again."
-                    )
+                    if strict:
+                        # The Calendar mutations are made exactly once:
+                        # neither the tool nor the SDK retries them, so
+                        # the envelope must not claim that a retry already
+                        # happened. The caller is told to check the result
+                        # before trying again.
+                        hint = (
+                            " This call was made once and was not retried; check the current state of "
+                            "the resource before invoking this tool again."
+                        )
+                    else:
+                        hint = (
+                            " The retries have already been exhausted; please "
+                            "wait a few seconds before invoking this tool again."
+                        )
                 elif status_code == 401:
                     hint = " Set AGENTMAIL_API_KEY in the environment."
 
@@ -559,12 +707,6 @@ class AgentMailClientWrapper:
             # response is not a ValidationErrorResponse model.
             upstream_messages: list[str] = []
             upstream_body = getattr(e, "body", None)
-
-            # The Calendar tools do NOT echo the provider's ``message`` /
-            # ``fix`` / body (§4.2 of the refactor plan): their envelope
-            # carries the HTTP code, the semantic code and the local
-            # guidance only.
-            strict = tool_name in STRICT_ERROR_TOOLS
 
             # 1. Pydantic-typed validation response: collect ``message``
             #    and the field path it refers to, if any.
@@ -622,7 +764,11 @@ class AgentMailClientWrapper:
                 if semantic_code == "missing_permission":
                     guidance = f"The API key does not carry the '{permission}' permission that this operation requires."
                 elif semantic_code:
-                    guidance = CALENDAR_ERROR_GUIDANCE.get(semantic_code, guidance)
+                    # The mutation tools carry guidance that depends on the
+                    # operation: the same semantic code means a different
+                    # next step for a create, a delete and a response.
+                    operation_guidance = CALENDAR_MUTATION_GUIDANCE.get(tool_name or "", {}).get(semantic_code)
+                    guidance = operation_guidance or CALENDAR_ERROR_GUIDANCE.get(semantic_code, guidance)
             if guidance:
                 message = f"{message} {guidance}"
 
