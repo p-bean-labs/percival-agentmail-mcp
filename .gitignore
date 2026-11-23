@@ -4,6 +4,11 @@
 !.env.example
 .env.local
 *.env
+# Private key material and local secret directories — never reach the
+# public repo. Mirrors the same boundary in .dockerignore.
+*.pem
+*.key
+secrets/
 
 # LOW-04: Prevent accidental commit of scratch files with secrets
 scratch_*.py
@@ -23,11 +28,24 @@ build/
 .vscode/
 *.swp
 *.swo
+.DS_Store
+
+# Editor / note-taking workspace state
+# Obsidian: the shareable settings (app.json, appearance.json,
+# core-plugins.json) are tracked so every contributor gets the same
+# vault behaviour; workspace.json is machine-local UI state (pane
+# layout, open tabs, recent files) that churns on every window change
+# and creates merge conflicts.
+.obsidian/workspace.json
+
+# Local logs
+*.log
 
 # Test / Cache
 .pytest_cache/
 htmlcov/
 .coverage
+.coverage.*
 
 # Local issue drafts (raw imports from Gmail/PDF, not for version control)
 docs/issues/
