@@ -1,6 +1,7 @@
 # Plano: delimitar `preview` nas respostas do AgentMail MCP
 
-**Estado:** proposto, aguardando implementação.
+**Estado:** em execução — etapa 1 (linha de base e contrato) concluída;
+etapas 2 a 4 pendentes.
 
 **Origem:** [bateria de testes MCP de 2026-11-23](../issues/2026-11-23-mcp-tool-battery.md).
 
@@ -21,14 +22,14 @@ itens separados, a menos que sejam necessárias para corrigir este campo.
 
 ## 1. Fixar a linha de base e o contrato
 
-- [ ] Mapear os formatos retornados pelo SDK fixado em `uv.lock`: mensagem
+- [x] Mapear os formatos retornados pelo SDK fixado em `uv.lock`: mensagem
   individual, thread com `messages`, e envelopes paginados com `messages`,
   `threads` ou `drafts`. Verificar os modelos do SDK com fixtures sintéticas.
-- [ ] Registrar o caminho de formatação de cada tool. Hoje os detalhes de
+- [x] Registrar o caminho de formatação de cada tool. Hoje os detalhes de
   mensagem e thread usam `format_fenced`, cuja lista inclui `snippet`, mas não
   `preview`; as listagens usam `format_response`. Portanto, alterar apenas
   `FENCE_FIELDS` não corrige as listagens.
-- [ ] Estabelecer a única mudança intencional de resposta: `preview` textual
+- [x] Estabelecer a única mudança intencional de resposta: `preview` textual
   não vazio passa a receber delimitadores. Preservar chaves, tipos, formato do
   envelope, ordem e número de itens, IDs, labels, cursor, `count` e `limit`.
   Não converter listas de destinatários em strings nas listagens. Não mudar
@@ -87,3 +88,47 @@ e paginado. O restante do contrato MCP permanece inalterado. Se um consumidor
 precisar do `preview` literal, documentar a incompatibilidade antes de
 publicar; não remover o campo nem voltar a expor texto externo sem marcação
 como atalho de compatibilidade.
+
+## Registro da execução
+
+### Etapa 1 — Linha de base e contrato (2026-11-23)
+
+Concluída. A evidência completa está em
+[`docs/security/2026-11-23-preview-fencing-baseline.md`](../security/2026-11-23-preview-fencing-baseline.md);
+a verificação foi offline, com fixtures sintéticas dos modelos do SDK
+`agentmail` 2.0.26 fixado em `uv.lock`. Nenhum arquivo de runtime foi
+alterado e nenhuma chamada à API do AgentMail foi feita.
+
+- **Formatos do SDK.** `preview` é `Optional[str]` em `Message`, `MessageItem`,
+  `Thread`, `ThreadItem`, `Draft` e `DraftItem`; os envelopes de listagem são
+  `count`, `limit`, `next_page_token` e uma coleção (`messages[]`, `threads[]`,
+  `drafts[]`). Nenhum modelo do SDK expõe `snippet` — o nome está em
+  `FENCE_FIELDS`, mas é morto no SDK 2.0.26.
+- **Escopo confirmado.** `mail_get_draft` devolve `preview`, então as leituras
+  de rascunhos (`mail_get_draft` e `mail_list_drafts`) entram no escopo, como
+  previa o objetivo do plano. Nenhuma resposta de escrita carrega `preview`
+  (`reply`, `reply_all`, `forward`, `messages.update` e `threads.update`
+  devolvem modelos sem o campo), o que confirma a leitura do escopo.
+- **Caminho de formatação.** `mail_read_message` e `mail_get_thread` usam
+  `format_fenced`, que só cerca as chaves de `FENCE_FIELDS` — onde `preview`
+  não está, nem no nível da thread nem nas mensagens aninhadas. As três
+  listagens (`mail_list_messages`, `mail_list_threads`, `mail_list_drafts`) e a
+  leitura de rascunho (`mail_get_draft`) usam `format_response`, sem cercar
+  nada. Alterar apenas
+  `FENCE_FIELDS` não alcança as listagens, e `format_fenced` também não
+  conhece `threads[]` nem `drafts[]`.
+- **Contrato fixado.** A única mudança intencional é: `preview` textual e não
+  vazio passa a receber um único par de delimitadores, com o nome e o tipo do
+  campo preservados; `preview` ausente, `null` ou vazio não mudam; chaves,
+  tipos, envelope, ordem, número de itens, ids, labels, cursor, `count` e
+  `limit` ficam como estão; listas de destinatários continuam listas; o
+  envelope de erro não passa por formatação de conteúdo; o payload de entrada
+  não é mutado.
+- **Armadilha registrada.** `_fence_value` converte listas em string; o
+  formato das listagens não pode usá-lo para `to`, `cc`, `bcc`, `senders` ou
+  `recipients`.
+- **Lacunas fora do escopo, para itens separados.** `mail_list_inbox_events`
+  também pode devolver `preview` (via `ReceivedMessage` no envelope de
+  eventos); `senders` e `recipients` da thread não são cercados nem nas
+  leituras de detalhe; `subject`, `from`, `to` e `cc` das listagens seguem sem
+  cercar.
