@@ -1,8 +1,8 @@
 # Plano: delimitar `preview` nas respostas do AgentMail MCP
 
-**Estado:** em execução — etapas 1 (linha de base e contrato), 2
-(regressões) e 3 (implementação) concluídas; etapa 4 (verificação e
-encerramento) pendente.
+**Estado:** **concluída** — etapas 1 a 4 executadas. O `preview` textual e
+não vazio sai delimitado em todas as leituras do escopo, com o restante do
+contrato MCP inalterado.
 
 **Origem:** [bateria de testes MCP de 2026-11-23](../issues/2026-11-23-mcp-tool-battery.md).
 
@@ -72,16 +72,16 @@ itens separados, a menos que sejam necessárias para corrigir este campo.
 
 ## 4. Verificar e encerrar
 
-- [ ] Rodar as regressões focadas; confirmar que ficam verdes com o patch.
-- [ ] Executar `uv run pytest --cov`, `uv run ruff check .`,
+- [x] Rodar as regressões focadas; confirmar que ficam verdes com o patch.
+- [x] Executar `uv run pytest --cov`, `uv run ruff check .`,
   `uv run ruff format --check .` e `git diff --check`. Se `uv` não estiver no
   `PATH`, usar os binários equivalentes de `.venv/bin`. A linha de base da
   issue é 447 testes aprovados, um teste live opt-in pulado e 92,02% de
   cobertura. Exigir suíte verde e cobertura ≥80%.
-- [ ] Registrar no relatório o commit da correção, quais tools foram cobertas
+- [x] Registrar no relatório o commit da correção, quais tools foram cobertas
   e qualquer desvio. Validação ao vivo, se necessária, fica para uma etapa
   separada e autorizada, usando somente leitura de uma mensagem de teste já
-  existente; não é pré-requisito do patch offline.
+  existente; não é pré-requisio do patch offline.
 
 **Critério de conclusão:** todo `preview` textual não vazio no escopo sai
 marcado como dado externo, com regressões para os formatos simples, aninhado
@@ -230,3 +230,47 @@ listagens continuam listas.
 **Fora deste patch.** A versão não foi alterada: o CHANGELOG registra a
 mudança em `Unreleased`, e o corte de versão, a imagem e a publicação
 continuam exigindo autorização específica (§4).
+
+### Etapa 4 — Verificação e encerramento (2026-11-23)
+
+Concluída. As checagens padrão do [AGENTS.md](../../AGENTS.md) passaram, e o
+relatório de encerramento está em
+[`docs/security/2026-11-23-preview-fencing-report.md`](../security/2026-11-23-preview-fencing-report.md).
+
+| Checagem | Comando | Resultado |
+|---|---|---|
+| Regressões focadas | `uv run pytest tests/test_security_fencing.py tests/tools/ tests/test_mcp_transport_contract.py` | **142 passed** |
+| Suíte completa | `uv run pytest --cov` | **477 passed, 1 skipped** |
+| Cobertura | `uv run pytest --cov` | **92,07%** (exigido ≥80%) |
+| Lint | `uv run ruff check .` | sem achados |
+| Formatação | `uv run ruff format --check .` | 54 arquivos formatados |
+| Whitespace | `git diff --check` | limpo |
+| Lock | `uv lock --check` | aceito, sem alteração |
+
+Linha de base da issue: 447 aprovados, 1 pulado, 92,02%. Estado final:
+**477 aprovados** (+30, todos novos), o mesmo teste live pulado e 92,07%.
+
+**Commit da correção:** `12d1dee3f368a98d03419a6c0d30d83a5e82da6e`
+(`fix(security): delimitar o preview como dado externo nas leituras do
+escopo`), na branch `refactor/agentmail-2.0.26`.
+
+**Tools cobertas:** `mail_read_message`, `mail_get_thread` (resumo e
+mensagens aninhadas), `mail_list_messages`, `mail_list_threads`,
+`mail_list_drafts` e `mail_get_draft`. As demais 26 tools não foram
+tocadas — nenhuma resposta de escrita carrega `preview`.
+
+**Desvios registrados:** (1) as descrições das tools não foram alteradas,
+porque o contrato público congelado do candidato 0.5.0 fixa as 32 descrições
+byte a byte — a documentação das respostas foi feita no README e no
+CHANGELOG; (2) a versão não foi alterada, e o CHANGELOG registra a mudança
+em `Unreleased`; (3) não houve validação ao vivo, que fica para uma etapa
+separada e autorizada, com somente leitura de uma mensagem de teste já
+existente; (4) `FENCE_FIELDS` continua com `snippet`, que nenhum modelo do
+SDK 2.0.26 expõe — a entrada foi mantida para não alterar o tratamento de
+um campo que qualquer consumidor possa ter glimpsado.
+
+**Critério de conclusão:** cumprido. Todo `preview` textual e não vazio do
+escopo sai marcado como dado externo, com regressões para o formato simples,
+o aninhado e o paginado; o restante do contrato MCP permanece inalterado; e
+a incompatibilidade para quem precisar do `preview` literal está documentada
+no README e no CHANGELOG, antes de qualquer publicação.
