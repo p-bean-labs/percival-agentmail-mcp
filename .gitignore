@@ -43,12 +43,25 @@ build/
 
 # Test / Cache
 .pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.tox/
+.nox/
 htmlcov/
 .coverage
 .coverage.*
 
-# Local issue drafts (raw imports from Gmail/PDF, not for version control)
+# Operator-only working documents — not part of the public project.
+# Includes issue imports, internal deployment/security evidence, plans and
+# draft manager/catalog metadata.
 docs/issues/
+docs/mcp/
+docs/plans/
+docs/security/
+
+# Local agent/operator instructions can contain private contact and workflow
+# details; keep the local copy out of the public repository.
+/AGENTS.md
 
 # Positronic project metadata — internal, lives on the operator's
 # machine under .positronic/PROJECT.md and the journal service. Never

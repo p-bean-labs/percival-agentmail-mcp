@@ -336,8 +336,9 @@ exposed ports) that can plug into any MCP-aware client.
 > **Publication status.** Docker-first describes the intended runtime, not
 > an image distribution claim. The image is built and tested locally/in CI;
 > there is no verified published image tag or digest and no submission to the
-> official [Docker MCP Registry](https://hub.docker.com/mcp). The MCP metadata
-> under `docs/mcp/` is draft and is not an installable release.
+> official [Docker MCP Registry](https://hub.docker.com/mcp). Internal MCP
+> metadata is not included in the public repository and is not an installable
+> release.
 
 ### Quick start
 
