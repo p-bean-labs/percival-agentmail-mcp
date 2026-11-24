@@ -274,3 +274,14 @@ escopo sai marcado como dado externo, com regressões para o formato simples,
 o aninhado e o paginado; o restante do contrato MCP permanece inalterado; e
 a incompatibilidade para quem precisar do `preview` literal está documentada
 no README e no CHANGELOG, antes de qualquer publicação.
+
+### Pinagem no agente Positronic (2026-11-23, autorizado por Bill)
+
+Depois do encerramento do plano, Bill autorizou a construção de uma imagem
+com a correção e a pinagem no servidor MCP `agentmail` do agente Positronic,
+para a fase de testes. Build local, validação offline da imagem (conformidade
+MCP com 32 tools, UID 1000, sem portas, fuso IANA), scan Trivy com zero
+achados em todas as severidades, e pinagem pelo gestor com a executor-policy
+re-derivada do estado do gestor. A versão continua `0.5.0`: o corte de versão
+não foi feito. O registro completo está em
+[`docs/security/2026-11-23-preview-fencing-pin.md`](../security/2026-11-23-preview-fencing-pin.md).

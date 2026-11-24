@@ -165,5 +165,11 @@ delimitação, não de forma.
 ## 10. Estado
 
 A execução do plano está **concluída**. O que permanece para uma etapa
-separada e autorizada: o corte de versão, a construção e a validação da
-imagem, a publicação e qualquer alteração de estado gerenciado.
+separada e autorizada: o corte de versão, a publicação da imagem e qualquer
+alteração de estado gerenciado.
+
+A imagem com esta correção foi **construída e pinada no agente Positronic**
+para a fase de testes, com autorização de Bill: build local, validação
+offline, scan de vulnerabilidades, e pinagem pelo gestor. O registro está em
+[`docs/security/2026-11-23-preview-fencing-pin.md`](./2026-11-23-preview-fencing-pin.md).
+A versão continua `0.5.0` — o corte de versão não foi feito.
