@@ -1,5 +1,8 @@
 # MCP tool battery — 2026-11-23
 
+**Estado:** encerrada em 2026-11-24. Issue do `preview` corrigida e validada;
+histórico original preservado abaixo.
+
 ## Summary
 
 Testei o servidor AgentMail MCP em execução, os caminhos de leitura disponíveis
@@ -70,3 +73,25 @@ a um teste ao vivo de cada operação. Também não baixei anexos existentes par
 não acessar conteúdo alheio ao teste. Nenhum dado de inbox, destinatário,
 identificador ou conteúdo de mensagens preexistentes foi incluído neste
 relatório.
+
+## Encerramento e validação da correção (2026-11-24)
+
+A correção foi implementada e registrada no plano
+[`docs/plans/closed/2026-11-23-message-preview-fencing-plan.md`](../../plans/closed/2026-11-23-message-preview-fencing-plan.md).
+O plano cobre seis rotas de leitura: `mail_read_message`, `mail_get_thread`,
+`mail_list_messages`, `mail_list_threads`, `mail_list_drafts` e
+`mail_get_draft`.
+
+- **Suíte offline:** 477 aprovados, 1 teste live opt-in pulado; cobertura
+  92,07%. `ruff check`, `ruff format --check` e `git diff --check` passaram.
+- **Verificação ao vivo, somente leitura:** servidor 0.5.0 online e API
+  alcançável (508 ms no health check). `mail_read_message` e `mail_get_thread`
+  retornaram o `preview` da mensagem de teste delimitado como dado externo,
+  inclusive no resumo da thread e na mensagem aninhada.
+- Não houve teste ao vivo das listagens nem das operações mutáveis. A suíte
+  automatizada exercita os caminhos e o contrato paginado offline; operações
+  que enviam, alteram ou removem dados não foram repetidas nesta validação.
+
+**Resultado:** issue resolvida para as seis rotas documentadas no plano. A
+validação não é uma garantia de ausência de falhas em todas as tools ou
+condições de execução.

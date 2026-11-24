@@ -1,9 +1,9 @@
 # Relatório de encerramento — delimitar `preview` nas respostas do AgentMail MCP
 
 **Escopo:** remediacao do issue de
-[`docs/issues/2026-11-23-mcp-tool-battery.md`](../issues/2026-11-23-mcp-tool-battery.md),
+[`docs/issues/closed/2026-11-23-mcp-tool-battery.md`](../issues/closed/2026-11-23-mcp-tool-battery.md),
 executada pelo plano
-[`docs/plans/2026-11-23-message-preview-fencing-plan.md`](../plans/2026-11-23-message-preview-fencing-plan.md).
+[`docs/plans/closed/2026-11-23-message-preview-fencing-plan.md`](../plans/closed/2026-11-23-message-preview-fencing-plan.md).
 Verificação **inteiramente offline**: nenhuma chamada à API do AgentMail, nenhuma
 caixa postal real, nenhuma credencial ou identificador de inbox, nenhum estado
 gerenciado tocado.

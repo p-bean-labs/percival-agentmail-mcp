@@ -1,7 +1,7 @@
 # Linha de base e contrato — delimitar `preview` nas respostas do AgentMail MCP
 
 **Escopo:** etapa 1 do plano
-[`docs/plans/2026-11-23-message-preview-fencing-plan.md`](../plans/2026-11-23-message-preview-fencing-plan.md).
+[`docs/plans/closed/2026-11-23-message-preview-fencing-plan.md`](../plans/closed/2026-11-23-message-preview-fencing-plan.md).
 Trabalho **offline**: nenhuma chamada à API do AgentMail, nenhuma caixa postal
 real, nenhuma credencial ou identificador de inbox. As fixtures são sintéticas e
 vivem apenas no processo de verificação.

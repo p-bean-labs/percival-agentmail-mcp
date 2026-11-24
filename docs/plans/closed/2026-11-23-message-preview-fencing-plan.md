@@ -4,7 +4,7 @@
 não vazio sai delimitado em todas as leituras do escopo, com o restante do
 contrato MCP inalterado.
 
-**Origem:** [bateria de testes MCP de 2026-11-23](../issues/2026-11-23-mcp-tool-battery.md).
+**Origem:** [bateria de testes MCP de 2026-11-23](../../issues/closed/2026-11-23-mcp-tool-battery.md).
 
 ## Objetivo e escopo
 
@@ -92,10 +92,21 @@ como atalho de compatibilidade.
 
 ## Registro da execução
 
+### Validação ao vivo posterior (2026-11-24)
+
+Após a pinagem da imagem candidata 0.5.0 no servidor MCP de teste, foi feita
+uma leitura somente leitura da mensagem de teste já enviada. `mail_read_message`
+e `mail_get_thread` retornaram `preview` delimitado no objeto principal e na
+mensagem aninhada; health check e versão confirmaram servidor online, API
+alcançável e versão 0.5.0. A suíte offline completa passou com 477 aprovados,
+1 teste live opt-in pulado e 92,07% de cobertura. Não foram testadas ao vivo as
+listagens nem tools mutáveis. A evidência automatizada cobre as seis rotas do
+escopo e a listagem MCP paginada via SDK/HTTP simulado.
+
 ### Etapa 1 — Linha de base e contrato (2026-11-23)
 
 Concluída. A evidência completa está em
-[`docs/security/2026-11-23-preview-fencing-baseline.md`](../security/2026-11-23-preview-fencing-baseline.md);
+[`docs/security/2026-11-23-preview-fencing-baseline.md`](../../security/2026-11-23-preview-fencing-baseline.md);
 a verificação foi offline, com fixtures sintéticas dos modelos do SDK
 `agentmail` 2.0.26 fixado em `uv.lock`. Nenhum arquivo de runtime foi
 alterado e nenhuma chamada à API do AgentMail foi feita.
@@ -233,9 +244,9 @@ continuam exigindo autorização específica (§4).
 
 ### Etapa 4 — Verificação e encerramento (2026-11-23)
 
-Concluída. As checagens padrão do [AGENTS.md](../../AGENTS.md) passaram, e o
+Concluída. As checagens padrão do [AGENTS.md](../../../AGENTS.md) passaram, e o
 relatório de encerramento está em
-[`docs/security/2026-11-23-preview-fencing-report.md`](../security/2026-11-23-preview-fencing-report.md).
+[`docs/security/2026-11-23-preview-fencing-report.md`](../../security/2026-11-23-preview-fencing-report.md).
 
 | Checagem | Comando | Resultado |
 |---|---|---|
@@ -284,4 +295,4 @@ MCP com 32 tools, UID 1000, sem portas, fuso IANA), scan Trivy com zero
 achados em todas as severidades, e pinagem pelo gestor com a executor-policy
 re-derivada do estado do gestor. A versão continua `0.5.0`: o corte de versão
 não foi feito. O registro completo está em
-[`docs/security/2026-11-23-preview-fencing-pin.md`](../security/2026-11-23-preview-fencing-pin.md).
+[`docs/security/2026-11-23-preview-fencing-pin.md`](../../security/2026-11-23-preview-fencing-pin.md).
