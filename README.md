@@ -2,14 +2,14 @@
 
 **Version 0.5.0**
 
-[![Python](https://img.shields.io/badge/python-3.10+-yellow.svg)]()
+[![Python](https://img.shields.io/badge/python-3.11%2B-yellow.svg)]()
 [![MCP](https://img.shields.io/badge/mcp-server-blue.svg)]()
 [![percival.OS](https://img.shields.io/badge/percival.OS-ecosystem-orange.svg)](https://github.com/bill-kopp-ai-dev/percival.OS)
 
 ## 📋 Description
-**Percival AgentMail** is an MCP server that provides AI agents with their own **autonomous email inbox** using the [AgentMail](https://agentmail.to) API. 
+**Percival AgentMail** is a **Docker-first MCP server** that gives AI agents an autonomous email inbox through the [AgentMail](https://agentmail.to) API. Docker is the recommended runtime and the documented client integrations launch the server as a container over stdio. The image is built and validated in CI; this repository does not claim that an image has been published to a registry.
 
-This server is part of the **percival.OS** ecosystem, a Personal Agentic Operating System designed for autonomy, security, and absolute privacy.
+Running from a source checkout with `uv` is supported for development and debugging, but is not the primary deployment path. The server is part of the **percival.OS** ecosystem; security controls and careful secret handling are documented below.
 
 ---
 
@@ -22,6 +22,22 @@ Like all components of `percival.OS`, this MCP server strictly follows our core 
 - **Transparency**: Open-source and auditable to ensure full governance of your data.
 
 ---
+
+## Runtime model: Docker first
+
+**Use the container for normal MCP client integration.** The image is a
+non-root, stdio-only process: it exposes no TCP port and has no HTTP
+healthcheck. MCP JSON-RPC travels over the container's stdin/stdout, with
+stdout reserved for protocol traffic. The client or manager must keep stdin
+open and attach to the process; Compose is a local-development fixture, not a
+production container manager.
+
+The Docker instructions below are the primary setup path. You need a
+Docker-compatible MCP client and a working Docker Engine; the client must be
+able to launch containers with interactive stdin. They cover local image
+builds and read-only credential-file mounts. There is no registry push or
+Docker MCP Catalog publication implied by this repository. Use the `uv`
+source-run instructions only when developing or debugging the application.
 
 ## 🚀 Features & Tools
 The server exposes **32 tools** optimized for LLM comprehension, divided into:
@@ -317,14 +333,11 @@ A multi-stage `Dockerfile` is shipped from v0.4.0 onward. The resulting
 image is a self-contained stdio MCP server (~260 MB, non-root, no
 exposed ports) that can plug into any MCP-aware client.
 
-> **Scope note.** This cycle ships a **local-first** image only. MCP and
-> PBLabs metadata are maintained under `docs/mcp/`; there is no submission to
-> the official [Docker MCP Registry](https://hub.docker.com/mcp). The image
-> runs against Nanobot, opencode and the Docker MCP Toolkit gateway
-> (as a plain Docker image, not as a catalog entry).
-> `server.json` names the intended Docker Hub package, but no published tag,
-> digest or registry namespace claim has been verified; it is draft metadata,
-> not an installable release.
+> **Publication status.** Docker-first describes the intended runtime, not
+> an image distribution claim. The image is built and tested locally/in CI;
+> there is no verified published image tag or digest and no submission to the
+> official [Docker MCP Registry](https://hub.docker.com/mcp). The MCP metadata
+> under `docs/mcp/` is draft and is not an installable release.
 
 ### Quick start
 
@@ -457,10 +470,10 @@ for this CI run or permission to publish/promote.
 
 ---
 
-## ⚙️ Local development (via uv)
+## ⚙️ Development-only source run (via uv)
 
-For development or when you prefer a process-per-host tool instead of
-a container, run the server straight from a source checkout using
+This is an alternative for development and debugging, **not the recommended
+runtime or deployment path**. To run the server straight from a source checkout, use
 [`uv`](https://docs.astral.sh/uv/). Wire the resulting process into
 the same MCP clients:
 
@@ -539,7 +552,7 @@ can react without guesswork:
   "status": "error",
   "code": 400,
   "tool": "mail_update_inbox",
-  "affected": {"inbox_id": "billkopp@agentmail.to"},
+  "affected": {"inbox_id": "<redacted-inbox-id>"},
   "message": "Bad request — check the parameters provided. Upstream: Display name contains invalid character(s): ( ) at display_name",
   "upstream_details": [
     "Display name contains invalid character(s): ( ) at display_name"
