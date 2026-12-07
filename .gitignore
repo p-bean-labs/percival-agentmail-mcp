@@ -33,10 +33,11 @@ build/
 # Editor / note-taking workspace state
 # Obsidian: the shareable settings (app.json, appearance.json,
 # core-plugins.json) are tracked so every contributor gets the same
-# vault behaviour; workspace.json is machine-local UI state (pane
-# layout, open tabs, recent files) that churns on every window change
-# and creates merge conflicts.
-.obsidian/workspace.json
+# vault behaviour; the .obsidian directory is machine-local Obsidian
+# state (pane layout, open tabs, recent files, themes, plugins) that
+# churns on every window change and creates merge conflicts. Not for a
+# public repository.
+.obsidian/
 
 # Local logs
 *.log
