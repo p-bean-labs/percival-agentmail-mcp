@@ -27,7 +27,7 @@ A entrada instalável na loja tem aceite próprio.
 
 O core Percival publica pela sessão Docker Hub do host. Para os MCPs
 oficiais, Bill escolheu GitHub Actions por tag, um workflow reutilizável
-e os mesmos secrets de organização nos repositórios selecionados. O
+e o mesmo token cadastrado como secret em cada repositório. O
 AgentMail valida esse fluxo primeiro. Notes continua como piloto da loja
 no percurso da IaC 03 e 04. A convenção é tag Git `vX.Y.Z` e tag OCI `X.Y.Z`.
 
@@ -49,9 +49,9 @@ no percurso da IaC 03 e 04. A convenção é tag Git `vX.Y.Z` e tag OCI `X.Y.Z`.
   A validação local da mudança passou com 485 testes e 3 pulados em
   cópia limpa. A CI do SHA final e a execução remota da release ainda
   precisam ser comprovadas.
-- [x] A interface confirmou o antigo environment `release`, sem revisores
-  obrigatórios, e os nomes dos dois secrets. A migração para secrets da
-  organização segue na etapa 2.2.
+- [x] A interface confirmou os dois secrets no repositório AgentMail e no
+  environment `release`, sem revisores obrigatórios. A publicação ainda
+  precisa comprovar os valores cadastrados no repositório.
 - [ ] Publicar e homologar `0.5.1` pelas etapas 2 e 3. Até esta revisão,
   não há run de release nem digest publicado registrados neste plano.
 - [ ] Reconciliar o índice pela etapa 4. O checkout observado registra
@@ -152,13 +152,13 @@ posterior ao primeiro push pelo fluxo novo.
 - [x] Bill decidiu compartilhar com os MCPs o token pessoal do Percival e
   adotar rotação. A UI mostrou permissões Read, Write e Delete nos
   repositórios acessíveis pela conta `pbeanlabs` e expiração em 2027-03-12.
-- [ ] Cadastrar `DOCKERHUB_USERNAME` (`pbeanlabs`) e `DOCKERHUB_TOKEN` em
-  **p-bean-labs → Settings → Secrets and variables → Actions**, com acesso
-  **Selected repositories**, começando pelo AgentMail. Usar o token Docker
-  existente e verificar na interface os nomes e a lista de acesso. Os jobs
-  do fluxo novo dispensam o environment `release`. O login e o push da
-  etapa 2.3 comprovam a permissão efetiva.
-  [Secrets de organização](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets#creating-secrets-for-an-organization)
+- [x] Bill cadastrou `DOCKERHUB_USERNAME` (`pbeanlabs`) e
+  `DOCKERHUB_TOKEN` nos secrets do repositório AgentMail. A interface
+  confirmou os nomes em **Settings → Secrets and variables → Actions →
+  Repository secrets**. A conta GitHub `p-bean-labs` é pessoal. O fluxo
+  novo dispensa o environment `release`; o login e o push da etapa 2.3
+  ainda precisam comprovar os valores e a permissão efetiva.
+  [Secrets de repositório](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets#creating-secrets-for-a-repository)
 - [ ] Após o primeiro push bem-sucedido pelo fluxo compartilhado, remover
   a cópia dos dois secrets cadastrados no environment `release` do AgentMail.
 - [x] Bill dispensou a configuração de proteção de `main` contra exclusão
@@ -174,8 +174,8 @@ outros cinco MCPs oficiais da IaC 03 passam a chamar
 Cada repositório mantém a própria CI e o gatilho `vX.Y.Z`, passa o nome
 da imagem e encaminha somente os dois secrets declarados. O caller concede
 `contents: read`, `id-token: write` e `attestations: write` ao job que chama
-o workflow. Adicionar cada repositório à lista de acesso dos secrets quando
-ele adotar o fluxo.
+o workflow. Cadastrar os dois secrets em cada repositório quando ele adotar
+o fluxo, usando o mesmo token Docker Hub.
 
 O contrato por MCP é um `Dockerfile` com labels OCI alinhadas ao repositório
 canônico, `pyproject.toml`, `uv.lock`, `scripts/write_docker_ci_manifest.py`
@@ -188,11 +188,10 @@ registry, junto com a serialização. Na adoção do Weather, substituir o
 gatilho de publicação oficial no GHCR e preservar os artefatos anteriores.
 
 Para rotacionar, gerar o sucessor antes do vencimento, atualizar o secret
-`DOCKERHUB_TOKEN` da organização e a sessão `pbeanlabs` no host do Percival,
-e validar o uso do sucessor nos dois percursos antes de revogar o token
-anterior. A lista de repositórios habilitados permanece a mesma durante
-a troca. Quando a rotação ocorrer fora de uma release, verificar login e
-autorização de push sem enviar imagem. Login bem-sucedido confirma a
+`DOCKERHUB_TOKEN` em cada repositório que usa o fluxo e a sessão `pbeanlabs`
+no host do Percival. Validar o uso do sucessor nos dois percursos antes de
+revogar o token anterior. Quando a rotação ocorrer fora de uma release,
+verificar login e autorização de push sem enviar imagem. Login bem-sucedido confirma a
 autenticação. O push da próxima release comprova a publicação pelo fluxo.
 
 ### 2.3 · Publicar a imagem qualificada
@@ -201,8 +200,8 @@ autenticação. O push da próxima release comprova a publicação pelo fluxo.
   anotada `v0.5.1` no SHA exato da CI verde, enviar apenas essa ref e
   registrar o SHA apontado pela tag remota e a URL do run `Release`.
   Falha de consulta no remoto ou no registry exige diagnóstico antes da tag.
-- [ ] `qualify` reutiliza a CI de mudança. O caller passa os secrets de
-  organização ao workflow reutilizável, que faz login no job `publish`
+- [ ] `qualify` reutiliza a CI de mudança. O caller passa os secrets do
+  repositório ao workflow reutilizável, que faz login no job `publish`
   após os testes e scans da imagem. O job `verify` puxa anonimamente.
 - [ ] `publish` constrói uma imagem `linux/amd64` com `VERSION` e `GIT_SHA`
   da tag. Na imagem carregada, executa `--version`, conformance stdio com
