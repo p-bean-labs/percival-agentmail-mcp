@@ -1,6 +1,6 @@
 # AgentMail — Qualificar a imagem oficial e integrar ao Percival
 
-**Data** 2026-12-28 · **Estado** perfil local e corte `0.5.1` concluídos, publicação pendente · **Primeiro alvo** `linux/amd64`
+**Data** 2026-12-28 · **Revisão** 2026-12-29 · **Estado** corte `0.5.1` e fluxo compartilhado preparados localmente, publicação pendente · **Primeiro alvo** `linux/amd64`
 
 A entrega de origem é uma imagem oficial homologada no Docker Hub e uma
 ficha com o pin e o perfil de execução para a fase 1 do Percival 18. O gestor
@@ -25,16 +25,17 @@ A entrada instalável na loja tem aceite próprio.
 | [Candidata do Percival 14](../../../positronic-bean-IaC/docs/plans/02-percival-instalacao-maquina-usuario.md#candidata-do-plano-14--2026-12-27) e [Percival 15](../../../nanobot/docs/plans/15-2026-12-27-percival-diagnostico-broker-mcp-docker.md#extensão-futura-da-distribuição) | A candidata do Plano 14 tem evidência local e ainda aguarda publicação. O broker aceita servidor 27.x no perfil suportado, enquanto o instalador público exige Engine 28 ou posterior. Usar a fixture Linux descartável 29.10.1 para a prova direta do app e deixar a qualificação da combinação gateway/broker para o Plano 18. |
 | Percival 18, 19 e 20 | A ficha e os metadados coerentes alimentam a conferência dos quatro MCPs. O Plano 18 qualifica o gestor e publica a imagem candidata do broker no seu próprio fluxo. O Plano 19 instala o conjunto fixado pelo bundle, independentemente da loja. A matriz de hosts e o fluxo de configuração ficam nos planos do Percival. |
 
-A publicação histórica do core usou a sessão Docker Hub do host. Para o
-AgentMail vale a rota aprovada neste projeto e prevista pela IaC 03, com
-publicação em GitHub Actions por tag e environment protegido. A convenção
-deste MCP é Git `vX.Y.Z` e OCI `X.Y.Z`, em conformidade com a IaC 03.
+O core Percival publica pela sessão Docker Hub do host. Para os MCPs
+oficiais, Bill escolheu GitHub Actions por tag, um workflow reutilizável
+e os mesmos secrets de organização nos repositórios selecionados. O
+AgentMail valida esse fluxo primeiro. Notes continua como piloto da loja
+no percurso da IaC 03 e 04. A convenção é tag Git `vX.Y.Z` e tag OCI `X.Y.Z`.
 
 ## Estado verificado e decisões vigentes
 
 - [x] Perfil de execução qualificado localmente e incluído em `a11227f`.
-- [x] Identidade canônica do GitHub e workflow de release commitados em
-  `3a336c6`. Destinos `p-bean-labs/percival-agentmail-mcp` no GitHub (ID
+- [x] Identidade canônica do GitHub registrada em `3a336c6`. Destinos
+  `p-bean-labs/percival-agentmail-mcp` no GitHub (ID
   `1236125927`) e `docker.io/pbeanlabs/percival-agentmail-mcp` no Docker Hub.
   O remote local usa `github.com-pblabs`.
 - [x] Corte `0.5.1` em `0a7be51`, com versão alinhada em `pyproject.toml`,
@@ -44,24 +45,26 @@ deste MCP é Git `vX.Y.Z` e OCI `X.Y.Z`, em conformidade com a IaC 03.
   2 pulados, cobertura de 89,39%. A versão `0.5.0` já identifica a imagem
   local usada pelo Positronic, de `d7eb1f4`
   (image ID `sha256:60b0e87165943259fa47f85d84524c8285b4f67035fd61ee56bc4942dbb2f9ec`).
-- [x] Na revisão do checkout, `main` e a referência local `origin/main`
-  coincidiam em `fb26d97`, incluindo os commits acima. Nenhuma tag Git
-  local. Essa observação não confirma CI remota ou estado do registry.
-- [ ] Confirmar o estado externo. Na última verificação registrada,
-  o repositório Docker Hub devolvia HTTP 404, a API do GitHub listava
-  zero environments e o `gh` estava sem autenticação. O plano anterior
-  não registrou run de release, publicação ou digest. Confirmar esses
-  pontos antes de criar a tag.
-- [ ] Reconciliar o índice. O checkout do índice ainda registra `0.4.0`,
-  `manifest-approved`, URL de origem antiga e identificador OCI sem digest.
+- [x] Workflow reutilizável e caller do AgentMail preparados localmente.
+  A validação local da mudança passou com 485 testes e 3 pulados em
+  cópia limpa. A CI do SHA final e a execução remota da release ainda
+  precisam ser comprovadas.
+- [x] A interface confirmou o antigo environment `release`, sem revisores
+  obrigatórios, e os nomes dos dois secrets. A migração para secrets da
+  organização segue na etapa 2.2.
+- [ ] Publicar e homologar `0.5.1` pelas etapas 2 e 3. Até esta revisão,
+  não há run de release nem digest publicado registrados neste plano.
+- [ ] Reconciliar o índice pela etapa 4. O checkout observado registra
+  `0.4.0`, `manifest-approved`, URL de origem antiga e OCI sem digest.
 
-Bill Kopp é o único operador e revisor. A decisão de 2026-12-28 já cobre
-push de `main` e da tag após os gates para `0.5.1`, publicação pelo workflow,
-uma leitura segura com caixa de teste após o push OCI e, depois da homologação,
-a ficha no Plano 18 e o commit/push dos metadados no índice mantendo
-`manifest-approved`. A promoção é uma operação distinta e permanece sem
-autorização. O operador configura o destino, suas credenciais e a proteção
-do GitHub. A revisão no environment aplica a decisão ao run da tag.
+Bill Kopp é o único operador. A decisão de 2026-12-28 cobre o push de `main`
+para obter a CI do SHA candidato e, após os pré-requisitos das etapas 2.1 e
+2.2, o push da tag `v0.5.1` e a publicação automática. Também cobre a prova
+com a caixa de teste após o push OCI e, após a homologação, a ficha no
+Plano 18 e o commit e push dos metadados no índice em `manifest-approved`.
+A promoção na loja exige decisão separada, ainda pendente. Na decisão de
+2026-12-29, Bill dispensou revisores obrigatórios, proteção de `main` contra
+exclusão e force-push e environments individuais para os MCPs.
 
 [CI](../../.github/workflows/ci.yml) · [Release](../../.github/workflows/release.yml) ·
 [CHANGELOG](../../CHANGELOG.md) ·
@@ -115,29 +118,18 @@ direto daquela imagem e orienta a homologação do digest novo.
 | Rotação e retorno | Revisão anterior preservada, configurações A e B responderam |
 | Caixa dedicada | `mail_get_status` online, leitura segura `active`, startup em 1,56 s, sem envio |
 
-## Etapa 2 — Candidata e publicação protegida
+## Etapa 2 — Candidata e publicação por tag
 
 ### 2.1 · Fechar o SHA da candidata
 
 - [ ] Fixar o SHA completo de um checkout limpo em `main`. Conferir a versão
-  de `pyproject.toml` contra lock, CHANGELOG e saída do CLI. Corrigir antes
-  da tag os exemplos de build do README e o `VERSION` de desenvolvimento
-  do Compose, que ainda apontam para `0.5.0`. Manter o histórico do CHANGELOG.
-- [ ] Revisar os workflows nesse SHA. O `publish` atual chama `docker push`
-  sem um controle de colisão. Antes da primeira tag, garantir que uma
-  versão OCI já publicada não será sobrescrita. Preferir imutabilidade das
-  tags SemVer no Docker Hub, se disponível. Sem ela, exigir verificação
-  inequívoca de ausência antes do push e serialização das publicações desse
-  repositório pelo workflow. Falha de consulta não é prova de ausência.
+  de `pyproject.toml` contra lock, CHANGELOG, saída do CLI, exemplos do README
+  e `VERSION` de desenvolvimento do Compose. Manter o histórico do CHANGELOG.
+- [ ] Conferir no SHA escolhido o gatilho por tag, o bloqueio de execução
+  simultânea por imagem no repositório e a passagem explícita dos dois
+  secrets ao workflow reutilizável. No Docker Hub, a proteção já confirmada
+  deve cobrir `0.5.1`.
   [Tags imutáveis no Docker Hub](https://docs.docker.com/docker-hub/repos/manage/hub-images/immutable-tags/)
-- [ ] Conferir a validação do workflow para a primeira execução. Hoje
-  `publish` valida versão, revisão e user não vazio, e `verify` confere
-  origem e licença após o push. Conferir origem, licença e UID/GID efetivos
-  também antes do push. Tornar explícitos o `DOCKER_CONFIG` limpo e a
-  plataforma do pull em `verify`. Resolver a tag no registry e reconciliar
-  o digest com o push. A igualdade entre o digest publicado e o da
-  plataforma só vale após confirmar que o registry serviu um manifesto
-  simples. Se servir um índice, registrar ambos os digests.
 - [ ] Executar o pré-voo local afetado no SHA escolhido. Registrar lint,
   formato, testes e, se houver build local, associar a conformance e o scan
   ao seu image ID. Aproveitar a CI de mudança para o build e os gates
@@ -151,55 +143,95 @@ direto daquela imagem e orienta a homologação do digest novo.
 
 ### 2.2 · Operador · Configurar registry e GitHub
 
-Pode avançar em paralelo à seleção e à CI de `main`. A tag depende dos
-gates de 2.1 e 2.2.
+O cadastro dos secrets pode avançar em paralelo à CI de `main`. A criação
+da tag depende da CI verde e do cadastro. A remoção da cópia antiga é
+posterior ao primeiro push pelo fluxo novo.
 
-- [ ] Confirmar por UI que `pbeanlabs/percival-agentmail-mcp` existe e é
-  público. Confirmar a proteção contra republicação definida em 2.1.
-- [ ] Criar token com push limitado ao repositório se disponível. Se a UI
-  só oferecer token de conta, registrar a limitação antes de usá-lo.
-  Guardar `DOCKERHUB_USERNAME` e `DOCKERHUB_TOKEN` só no environment
-  `release`. A rota usa token e o smoke de CI recebe credenciais sintéticas.
-- [ ] Criar `release` com Bill como revisor obrigatório. Conferir na UI a
-  regra e os nomes dos secrets, sem acessar os valores. Manter
-  `Prevent self-review` desativado quando o push da tag usa a identidade
-  do próprio revisor. A existência do environment na API não prova que
-  a revisão está ativa. [Configuração de environments no GitHub](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
-- [ ] Configurar a proteção acordada de `main` contra exclusão e force-push,
-  com push direto permitido. A revisão de `release` é o gate da publicação.
+- [x] Bill confirmou pela UI que `pbeanlabs/percival-agentmail-mcp` existe,
+  é público e tem a proteção contra republicação definida em 2.1.
+- [x] Bill decidiu compartilhar com os MCPs o token pessoal do Percival e
+  adotar rotação. A UI mostrou permissões Read, Write e Delete nos
+  repositórios acessíveis pela conta `pbeanlabs` e expiração em 2027-03-12.
+- [ ] Cadastrar `DOCKERHUB_USERNAME` (`pbeanlabs`) e `DOCKERHUB_TOKEN` em
+  **p-bean-labs → Settings → Secrets and variables → Actions**, com acesso
+  **Selected repositories**, começando pelo AgentMail. Usar o token Docker
+  existente e verificar na interface os nomes e a lista de acesso. Os jobs
+  do fluxo novo dispensam o environment `release`. O login e o push da
+  etapa 2.3 comprovam a permissão efetiva.
+  [Secrets de organização](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets#creating-secrets-for-an-organization)
+- [ ] Após o primeiro push bem-sucedido pelo fluxo compartilhado, remover
+  a cópia dos dois secrets cadastrados no environment `release` do AgentMail.
+- [x] Bill dispensou a configuração de proteção de `main` contra exclusão
+  e force-push para este uso. Os gates automatizados precedem a publicação.
+
+### Padrão para os MCPs oficiais
+
+O [workflow reutilizável](../../.github/workflows/publish-mcp-dockerhub.yml)
+fica no repositório público do AgentMail. O AgentMail usa a cópia do mesmo
+commit da tag. Depois de validar publicação e pull anônimo no piloto, os
+outros cinco MCPs oficiais da IaC 03 passam a chamar
+`p-bean-labs/percival-agentmail-mcp/.github/workflows/publish-mcp-dockerhub.yml@<SHA-validado>`.
+Cada repositório mantém a própria CI e o gatilho `vX.Y.Z`, passa o nome
+da imagem e encaminha somente os dois secrets declarados. O caller concede
+`contents: read`, `id-token: write` e `attestations: write` ao job que chama
+o workflow. Adicionar cada repositório à lista de acesso dos secrets quando
+ele adotar o fluxo.
+
+O contrato por MCP é um `Dockerfile` com labels OCI alinhadas ao repositório
+canônico, `pyproject.toml`, `uv.lock`, `scripts/write_docker_ci_manifest.py`
+e `scripts/docker-release-smoke.sh IMAGE VERSION` com testes e dados
+sintéticos próprios do servidor. Usar repositórios públicos no Docker Hub.
+O workflow atual depende da imutabilidade das tags de versão para impedir
+sobrescrita. Se algum destino não tiver esse recurso, implementar antes de
+habilitar sua publicação uma checagem inequívoca da ausência da tag no
+registry, junto com a serialização. Na adoção do Weather, substituir o
+gatilho de publicação oficial no GHCR e preservar os artefatos anteriores.
+
+Para rotacionar, gerar o sucessor antes do vencimento, atualizar o secret
+`DOCKERHUB_TOKEN` da organização e a sessão `pbeanlabs` no host do Percival,
+e validar o uso do sucessor nos dois percursos antes de revogar o token
+anterior. A lista de repositórios habilitados permanece a mesma durante
+a troca. Quando a rotação ocorrer fora de uma release, verificar login e
+autorização de push sem enviar imagem. Login bem-sucedido confirma a
+autenticação. O push da próxima release comprova a publicação pelo fluxo.
 
 ### 2.3 · Publicar a imagem qualificada
 
 - [ ] Confirmar que a tag Git e a tag OCI ainda estão livres. Criar a tag
   anotada `v0.5.1` no SHA exato da CI verde, enviar apenas essa ref e
   registrar o SHA apontado pela tag remota e a URL do run `Release`.
-- [ ] `qualify` reutiliza a CI de mudança. Em `publish`, o operador revisa
-  o run da tag no environment `release`. A credencial Docker fica restrita
-  a esse job, que usa `contents: read`, `id-token: write` e
-  `attestations: write`.
+  Falha de consulta no remoto ou no registry exige diagnóstico antes da tag.
+- [ ] `qualify` reutiliza a CI de mudança. O caller passa os secrets de
+  organização ao workflow reutilizável, que faz login no job `publish`
+  após os testes e scans da imagem. O job `verify` puxa anonimamente.
 - [ ] `publish` constrói uma imagem `linux/amd64` com `VERSION` e `GIT_SHA`
   da tag. Na imagem carregada, executa `--version`, conformance stdio com
   double (incluindo as oito tools de Calendar), falha sanitizada sem
-  configuração e inspeção do contrato do container. Gera manifesto do
-  build, SBOM CycloneDX e relatórios Trivy da imagem exata. Registrar versão
+  configuração e inspeção da origem, licença, UID/GID efetivos e contrato
+  do contêiner. Gera o manifesto de build, o SBOM CycloneDX e os relatórios
+  Trivy da imagem exata. Registrar a versão
   do scanner (fixada em `v0.76.1` no workflow atual), data do banco, scan do
   repositório e da imagem para segredos e gate de zero HIGH/CRITICAL
   (`os,library`, `ignore-unfixed: false`).
-- [ ] Enviar a própria imagem testada, sem reconstrução. Publicar só a tag
-  de versão `0.5.1`. Registrar o digest servido pelo registry e atestar
-  esse digest no GitHub. Preservar `release-record.json` e os arquivos em
-  `release-evidence-agentmail-<SHA>`.
-- [ ] `verify` roda sem credenciais Docker Hub e com Engine limpo. Puxa por
-  digest para `linux/amd64`, confere plataforma, labels, `--version` e
-  conformance com double, e compara o image ID com o da imagem escaneada.
-  Preservar `verify-record.json` em `release-verification-agentmail-<SHA>`.
+- [ ] Enviar a própria imagem testada, sem reconstrução, como `0.5.1`.
+  Reconciliar o digest retornado pelo push com o digest da tag no registry.
+  Se o registry servir um índice, registrar também o digest do manifesto
+  `linux/amd64`. Atestar no GitHub o digest retornado para a tag. Preservar
+  `release-record.json`, `registry-manifest.json` e os demais arquivos em
+  `release-evidence-<SHA>`.
+- [ ] `verify` usa Engine limpo e `DOCKER_CONFIG` vazio. Puxa por digest
+  para `linux/amd64`, compara a plataforma e o image ID com a imagem
+  escaneada e repete o smoke do servidor sobre os bytes já inspecionados.
+  Preservar `verify-record.json` em `release-verification-<SHA>`.
   Para HTTP 429, até quatro tentativas com 30/60/90 s no mesmo pin. Em
   erro de acesso ou manifesto ausente, parar e diagnosticar.
 - [ ] Registrar o estado após cada falha. Se o push já ocorreu, classificar
   a imagem como **publicada, homologação pendente**. Recuperar o digest
-  e a evidência existentes e repetir só a verificação ou atestação afetada,
-  sem repetir `publish`. Se os bytes ou o SHA precisarem mudar após a tag,
-  abrir nova versão. Conservar as tags Git e OCI já publicadas.
+  e a evidência existentes. Recuperar a atestação e o pull por digest em
+  execuções que não façam push. Como `publish` inclui o push e a atestação,
+  a opção de repetir o job inteiro após um push bem-sucedido é inadequada.
+  Se os bytes ou o SHA precisarem mudar após a tag, abrir nova versão.
+  Conservar as tags Git e OCI já publicadas.
 
 ## Etapa 3 — Homologar a origem e entregar a ficha
 
@@ -222,10 +254,10 @@ gates de 2.1 e 2.2.
 - [ ] Registrar a ficha canônica neste repositório com os campos abaixo.
   Citar run e artefatos e preservar a evidência sanitizada e sua identidade
   para consulta após a expiração dos uploads de CI.
-- [ ] Entregar a referência à ficha na fase 1 do Plano 18. A conferência
-  dos quatro MCPs combina ficha, perfil e metadados da etapa 4. O Plano 18
-  repassa o pin ao Plano 19 e verifica a matriz do broker e o lifecycle
-  gerenciado. Usar a evidência de origem como insumo para essa qualificação.
+- [ ] Entregar a referência à ficha na fase 1 do Plano 18. Para fechar a
+  conferência dessa fase, combinar ficha, perfil e metadados da etapa 4.
+  O Plano 18 repassa o pin ao Plano 19 e verifica a matriz do broker e o
+  lifecycle gerenciado. Reusar a evidência de origem nessa qualificação.
 
 ### Campos da ficha a preencher na homologação
 
@@ -255,9 +287,10 @@ gates de 2.1 e 2.2.
   `installation-configured`, sem caminhos do host. Manter
   `writable_data: false`, `needs_network: true`, perfil `linux/amd64` e
   `compatibility.products: [percival]` como candidato.
-- [ ] Registrar o requisito de 10 s no perfil da ficha e vincular a receita.
-  Preencher `lifecycle.observed` quando houver evidência correspondente
-  do gestor. Manter o draft em `manifest-approved`, sem `approved_release`
+- [ ] Vincular a ficha e sua receita homologada com o prazo de parada de
+  pelo menos 10 s. Preencher `lifecycle.observed` após a prova correspondente
+  pelo gestor no Plano 18. Esta prova pode ficar pendente na primeira
+  reconciliação do draft. Manter `manifest-approved`, sem `approved_release`
   e fora de `catalog.yaml`.
 - [ ] Incluir a ficha curta em `servers/agentmail/README.md` com operação,
   efeitos das tools, rede, volumes, segredos por referência, riscos,

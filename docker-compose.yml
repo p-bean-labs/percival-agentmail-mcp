@@ -93,7 +93,7 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
-        VERSION: "0.5.0"
+        VERSION: "0.5.1"
         GIT_SHA: "local"
     image: percival-agentmail-mcp:dev
     init: true

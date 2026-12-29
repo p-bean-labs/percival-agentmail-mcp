@@ -344,12 +344,12 @@ exposed ports) that can plug into any MCP-aware client.
 
 ```bash
 # 1. Build the image locally (VERSION is read from pyproject.toml).
-docker build --build-arg VERSION=0.5.0 --build-arg GIT_SHA=local \
+docker build --build-arg VERSION=0.5.1 --build-arg GIT_SHA=local \
   -t percival-agentmail-mcp:dev .
 
 # 2. Smoke (offline, no network):
 docker run --rm percival-agentmail-mcp:dev --version
-# → Percival AgentMail MCP Server version 0.5.0
+# → Percival AgentMail MCP Server version 0.5.1
 
 # 3. Run with credential files mounted read-only; configure their host paths
 #    through AGENTMAIL_API_KEY_FILE and AGENTMAIL_INBOX_ID_FILE:

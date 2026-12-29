@@ -1,0 +1,425 @@
+name: Publish MCP to Docker Hub
+
+on:
+  workflow_call:
+    inputs:
+      image:
+        description: Docker Hub repository name under pbeanlabs
+        required: true
+        type: string
+      license:
+        description: Expected OCI license label
+        type: string
+        default: MIT
+    secrets:
+      DOCKERHUB_USERNAME:
+        required: true
+      DOCKERHUB_TOKEN:
+        required: true
+
+permissions:
+  contents: read
+
+# One release at a time per caller and image, across version tags.
+concurrency:
+  group: mcp-dockerhub-${{ inputs.image }}
+  cancel-in-progress: false
+
+env:
+  IMAGE_REPO: docker.io/pbeanlabs/${{ inputs.image }}
+  LOCAL_TAG: mcp:release-candidate
+  OCI_LICENSE: ${{ inputs.license }}
+  PLATFORM: linux/amd64
+
+jobs:
+  publish:
+    name: Gate and publish the candidate
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      digest: ${{ steps.registry.outputs.digest }}
+      platform_digest: ${{ steps.registry.outputs.platform_digest }}
+      image_id: ${{ steps.record.outputs.image_id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up BuildKit
+        uses: docker/setup-buildx-action@v3
+
+      - name: Resolve and check the release identity
+        id: meta
+        env:
+          IMAGE_NAME: ${{ inputs.image }}
+        run: |
+          set -euo pipefail
+          VERSION=$(grep -E '^version = ' pyproject.toml | sed -E 's/version = "(.*)"/\1/')
+          if [[ ! "$IMAGE_NAME" =~ ^[a-z0-9]+([._-][a-z0-9]+)*$ ]]; then
+            echo "::error::expected a Docker Hub repository name without a namespace"
+            exit 1
+          fi
+          if [[ "$GITHUB_REF_TYPE" != tag || ! "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ || "v$VERSION" != "$GITHUB_REF_NAME" ]]; then
+            echo "::error::tag ${GITHUB_REF_NAME} does not match the pyproject version ${VERSION}"
+            exit 1
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Build the candidate
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: ${{ env.PLATFORM }}
+          build-args: |
+            VERSION=${{ steps.meta.outputs.version }}
+            GIT_SHA=${{ github.sha }}
+          tags: ${{ env.LOCAL_TAG }}
+          load: true
+          # Read-only cache: the qualify job already exported the layers of
+          # this same commit and ref. Nothing is written from a tag ref.
+          cache-from: type=gha
+
+      # -------------------------------------------------------------------
+      # Gates. Every gate below runs against the image that is pushed next.
+      # -------------------------------------------------------------------
+
+      - name: Check OCI identity and run the server smoke test
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          test "$(docker image inspect "$LOCAL_TAG" --format '{{.Os}}/{{.Architecture}}')" = "$PLATFORM"
+          test "$(docker image inspect "$LOCAL_TAG" --format '{{index .Config.Labels "org.opencontainers.image.version"}}')" = "$VERSION"
+          test "$(docker image inspect "$LOCAL_TAG" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "$GITHUB_SHA"
+          test "$(docker image inspect "$LOCAL_TAG" --format '{{index .Config.Labels "org.opencontainers.image.licenses"}}')" = "$OCI_LICENSE"
+          test "$(docker image inspect "$LOCAL_TAG" --format '{{index .Config.Labels "org.opencontainers.image.source"}}')" = "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          bash scripts/docker-release-smoke.sh "$LOCAL_TAG" "$VERSION"
+
+      - name: Vulnerability report (all severities)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: ${{ env.LOCAL_TAG }}
+          version: v0.76.1
+          scanners: vuln
+          vuln-type: os,library
+          severity: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
+          format: json
+          output: trivy-results.json
+          exit-code: "0"
+
+      - name: Record the scanner and its database
+        run: |
+          set -euo pipefail
+          # The action above installed the pinned binary; its version line
+          # carries the vulnerability database version and update time.
+          if command -v trivy >/dev/null 2>&1; then
+            trivy --version | tee trivy-version.txt
+          else
+            echo "::warning::trivy is not on PATH; the scanner version stays pinned by the action input (v0.76.1)"
+          fi
+
+      - name: Enforce Critical/High vulnerability gate
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: ${{ env.LOCAL_TAG }}
+          version: v0.76.1
+          skip-setup-trivy: true
+          scanners: vuln
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
+          ignore-unfixed: false
+          format: table
+          output: trivy-critical-high.txt
+          exit-code: "1"
+
+      - name: Secret scan (repository)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          version: v0.76.1
+          skip-setup-trivy: true
+          scanners: secret
+          skip-dirs: .git,.venv
+          format: table
+          output: trivy-secret-fs.txt
+          exit-code: "1"
+
+      - name: Secret scan (image)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: ${{ env.LOCAL_TAG }}
+          version: v0.76.1
+          skip-setup-trivy: true
+          scanners: secret
+          format: table
+          output: trivy-secret-image.txt
+          exit-code: "1"
+
+      - name: Generate CycloneDX SBOM
+        uses: anchore/sbom-action@v0
+        with:
+          image: ${{ env.LOCAL_TAG }}
+          format: cyclonedx-json
+          output-file: sbom.cdx.json
+          upload-artifact: false
+
+      - name: Write build manifest
+        run: >-
+          python3 scripts/write_docker_ci_manifest.py
+          --image "$LOCAL_TAG"
+          --source-sha "$GITHUB_SHA"
+          --lock uv.lock
+          --output docker-build-manifest.json
+
+      # -------------------------------------------------------------------
+      # Publication. The gated image is pushed as-is: no rebuild, so the
+      # bytes that passed the gates are the bytes that are published.
+      # -------------------------------------------------------------------
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Push the gated candidate
+        # Onboarding requires immutable SemVer tags on the Docker Hub repository.
+        id: push
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          remote="$IMAGE_REPO:$VERSION"
+          docker tag "$LOCAL_TAG" "$remote"
+          output=$(docker push "$remote" 2>&1 | tee /dev/stderr)
+          pushed_digest=$(sed -nE 's/^.*digest: (sha256:[0-9a-f]{64}) size: [0-9]+.*$/\1/p' <<< "$output")
+          [[ "$pushed_digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "remote=$remote" >> "$GITHUB_OUTPUT"
+          echo "pushed_digest=$pushed_digest" >> "$GITHUB_OUTPUT"
+
+      - name: Confirm the tag and the platform digest in the registry
+        id: registry
+        env:
+          REMOTE: ${{ steps.push.outputs.remote }}
+          PUSHED_DIGEST: ${{ steps.push.outputs.pushed_digest }}
+        run: |
+          set -euo pipefail
+          docker buildx imagetools inspect --format '{{json .Manifest}}' "$REMOTE" > registry-manifest.json
+          python3 - <<'PYTHON'
+          import json
+          import os
+          import re
+
+          with open("registry-manifest.json", encoding="utf-8") as handle:
+              manifest = json.load(handle)
+          digest = manifest["digest"]
+          if digest != os.environ["PUSHED_DIGEST"]:
+              raise SystemExit("Registry tag digest differs from docker push")
+          media_type = manifest["mediaType"]
+          if media_type in {
+              "application/vnd.docker.distribution.manifest.v2+json",
+              "application/vnd.oci.image.manifest.v1+json",
+          }:
+              platform_digest = digest
+          elif media_type in {
+              "application/vnd.docker.distribution.manifest.list.v2+json",
+              "application/vnd.oci.image.index.v1+json",
+          }:
+              platforms = [
+                  item["digest"]
+                  for item in manifest["manifests"]
+                  if item.get("platform", {}).get("os") == "linux"
+                  and item.get("platform", {}).get("architecture") == "amd64"
+              ]
+              if len(platforms) != 1:
+                  raise SystemExit("Registry index must have exactly one linux/amd64 manifest")
+              platform_digest = platforms[0]
+          else:
+              raise SystemExit(f"Unexpected registry media type: {media_type}")
+          if not re.fullmatch("sha256:[0-9a-f]{64}", platform_digest):
+              raise SystemExit("Invalid platform manifest digest")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"digest={digest}\nplatform_digest={platform_digest}\n")
+          PYTHON
+
+      - name: Write the release record
+        id: record
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          DIGEST: ${{ steps.registry.outputs.digest }}
+          PLATFORM_DIGEST: ${{ steps.registry.outputs.platform_digest }}
+        run: |
+          set -euo pipefail
+          image_id=$(docker image inspect "$LOCAL_TAG" --format '{{.Id}}')
+          python3 - "$image_id" <<'PY'
+          import json
+          import os
+          import sys
+
+          record = {
+              "repository": os.environ["IMAGE_REPO"],
+              "tag": os.environ["VERSION"],
+              "published_digest": os.environ["DIGEST"],
+              "platform_manifest_digest": os.environ["PLATFORM_DIGEST"],
+              "image_id": sys.argv[1],
+              "version": os.environ["VERSION"],
+              "revision": os.environ["GITHUB_SHA"],
+              "platform": os.environ["PLATFORM"],
+              "license": os.environ["OCI_LICENSE"],
+              "source_commit": os.environ["GITHUB_SHA"],
+              "workflow_run": (
+                  f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}"
+                  f"/actions/runs/{os.environ['GITHUB_RUN_ID']}"
+              ),
+          }
+          with open("release-record.json", "w", encoding="utf-8") as handle:
+              json.dump(record, handle, indent=2, sort_keys=True)
+              handle.write("\n")
+          PY
+          echo "image_id=${image_id}" >> "$GITHUB_OUTPUT"
+          cat release-record.json
+
+      - name: Attest build provenance for the published digest
+        uses: actions/attest@v4
+        with:
+          subject-name: ${{ env.IMAGE_REPO }}
+          subject-digest: ${{ steps.registry.outputs.digest }}
+
+      - name: Upload release evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-evidence-${{ github.sha }}
+          path: |
+            docker-build-manifest.json
+            sbom.cdx.json
+            trivy-version.txt
+            trivy-results.json
+            trivy-critical-high.txt
+            trivy-secret-fs.txt
+            trivy-secret-image.txt
+            release-record.json
+            registry-manifest.json
+          if-no-files-found: warn
+
+  verify:
+    name: Anonymous pull by digest and smoke
+    needs: publish
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # The download uses the same public reference as a consumer.
+      - name: Pull the published digest anonymously
+        id: pull
+        env:
+          DIGEST: ${{ needs.publish.outputs.digest }}
+        run: |
+          set -euo pipefail
+          ref="${IMAGE_REPO}@${DIGEST}"
+          export DOCKER_CONFIG
+          DOCKER_CONFIG=$(mktemp -d)
+          attempt=1
+          while true; do
+            set +e
+            output=$(docker pull --platform "$PLATFORM" "$ref" 2>&1)
+            status=$?
+            set -e
+            printf '%s\n' "$output"
+            if [ "$status" -eq 0 ]; then
+              break
+            fi
+            if printf '%s\n' "$output" | grep -qiE '429|toomanyrequests|rate limit'; then
+              if [ "$attempt" -ge 4 ]; then
+                echo "::error::registry rate limit persisted after ${attempt} attempts on the same pin"
+                exit 1
+              fi
+              sleep $((attempt * 30))
+              attempt=$((attempt + 1))
+              continue
+            fi
+            if printf '%s\n' "$output" | grep -qiE 'unauthorized|denied|authentication required'; then
+              echo "::error::access error on the anonymous pull: check that the repository is public"
+              exit 1
+            fi
+            if printf '%s\n' "$output" | grep -qiE 'manifest unknown|not found|does not exist'; then
+              echo "::error::digest or repository not found on the registry"
+              exit 1
+            fi
+            echo "::error::pull failed with an unclassified error"
+            exit 1
+          done
+          echo "ref=${ref}" >> "$GITHUB_OUTPUT"
+          echo "attempts=${attempt}" >> "$GITHUB_OUTPUT"
+
+      - name: Check the pulled image and run the server smoke test
+        env:
+          REF: ${{ steps.pull.outputs.ref }}
+          VERSION: ${{ needs.publish.outputs.version }}
+          GATED_IMAGE_ID: ${{ needs.publish.outputs.image_id }}
+        run: |
+          set -euo pipefail
+          test "$(docker image inspect "$REF" --format '{{.Os}}/{{.Architecture}}')" = "$PLATFORM"
+          test "$(docker image inspect "$REF" --format '{{.Id}}')" = "$GATED_IMAGE_ID"
+          bash scripts/docker-release-smoke.sh "$REF" "$VERSION"
+
+      - name: Write the verification record
+        env:
+          VERSION: ${{ needs.publish.outputs.version }}
+          DIGEST: ${{ needs.publish.outputs.digest }}
+          GATED_IMAGE_ID: ${{ needs.publish.outputs.image_id }}
+          PLATFORM_DIGEST: ${{ needs.publish.outputs.platform_digest }}
+          PULL_ATTEMPTS: ${{ steps.pull.outputs.attempts }}
+        run: |
+          set -euo pipefail
+          ref="${{ steps.pull.outputs.ref }}"
+          pulled_id=$(docker image inspect "$ref" --format '{{.Id}}')
+          python3 - "$pulled_id" <<'PY'
+          import json
+          import os
+          import sys
+
+          record = {
+              "reference": f"{os.environ['IMAGE_REPO']}@{os.environ['DIGEST']}",
+              "published_digest": os.environ["DIGEST"],
+              "platform_manifest_digest": os.environ["PLATFORM_DIGEST"],
+              "pulled_image_id": sys.argv[1],
+              "gated_image_id": os.environ["GATED_IMAGE_ID"],
+              "pull_attempts": int(os.environ["PULL_ATTEMPTS"]),
+              "anonymous": True,
+              "platform": os.environ["PLATFORM"],
+              "version": os.environ["VERSION"],
+              "revision": os.environ["GITHUB_SHA"],
+              "workflow_run": (
+                  f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}"
+                  f"/actions/runs/{os.environ['GITHUB_RUN_ID']}"
+              ),
+          }
+          with open("verify-record.json", "w", encoding="utf-8") as handle:
+              json.dump(record, handle, indent=2, sort_keys=True)
+              handle.write("\n")
+          PY
+          cat verify-record.json
+
+      - name: Upload verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-verification-${{ github.sha }}
+          path: verify-record.json
+          if-no-files-found: warn
