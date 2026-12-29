@@ -1,6 +1,6 @@
 # AgentMail — Qualificar a imagem oficial e integrar ao Percival
 
-**Data** 2026-12-28 · **Revisão** 2026-12-29 · **Estado** `0.5.1` publicada e verificada; homologação e índice pendentes · **Primeiro alvo** `linux/amd64`
+**Data** 2026-12-28 · **Revisão** 2026-12-29 · **Estado** `0.5.1` publicada e homologada; reconciliação do índice em andamento · **Primeiro alvo** `linux/amd64`
 
 A entrega de origem é uma imagem oficial homologada no Docker Hub e uma
 ficha com o pin e o perfil de execução para a fase 1 do Percival 18. O gestor
@@ -52,18 +52,19 @@ no percurso da IaC 03 e 04. A convenção é tag Git `vX.Y.Z` e tag OCI `X.Y.Z`.
 - [x] A interface confirmou os dois secrets no repositório AgentMail e no
   environment `release`, sem revisores obrigatórios. A publicação ainda
   precisa comprovar os valores cadastrados no repositório.
-- [ ] Publicar e homologar `0.5.1` pelas etapas 2 e 3. A imagem foi
-  publicada e verificada; a homologação direta ainda tem provas pendentes.
-  Ver o registro da candidata `0.5.1` abaixo.
+- [x] Publicar e homologar `0.5.1` pelas etapas 2 e 3. Ver o registro da
+  candidata e a [ficha de origem](ficha-agentmail-0.5.1.md).
 - [ ] Reconciliar o índice pela etapa 4. O checkout observado registra
   `0.4.0`, `manifest-approved`, URL de origem antiga e OCI sem digest.
 
 Bill Kopp é o único operador. A decisão de 2026-12-28 cobre o push de `main`
 para obter a CI do SHA candidato e, após os pré-requisitos das etapas 2.1 e
 2.2, o push da tag `v0.5.1` e a publicação automática. Também cobre a prova
-com a caixa de teste após o push OCI e, após a homologação, a ficha no
+com caixa real após o push OCI e, após a homologação, a ficha no
 Plano 18 e o commit e push dos metadados no índice em `manifest-approved`.
-A promoção na loja exige decisão separada, ainda pendente. Na decisão de
+Em 2026-12-29, Bill autorizou a caixa existente do Positronic em lugar da
+caixa dedicada inicialmente prevista. A promoção na loja exige decisão
+separada, ainda pendente. Na decisão de
 2026-12-29, Bill dispensou revisores obrigatórios, proteção de `main` contra
 exclusão e force-push e environments individuais para os MCPs.
 
@@ -204,13 +205,14 @@ autenticação. O push da próxima release comprova a publicação pelo fluxo.
 - [x] `qualify` reutiliza a CI de mudança. O caller passa os secrets do
   repositório ao workflow reutilizável, que faz login no job `publish`
   após os testes e scans da imagem. O job `verify` puxa anonimamente.
-- [ ] `publish` constrói uma imagem `linux/amd64` com `VERSION` e `GIT_SHA`
+- [x] `publish` constrói uma imagem `linux/amd64` com `VERSION` e `GIT_SHA`
   da tag. Na imagem carregada, executa `--version`, conformance stdio com
   double (incluindo as oito tools de Calendar), falha sanitizada sem
   configuração e inspeção da origem, licença, UID/GID efetivos e contrato
   do contêiner. Gera o manifesto de build, o SBOM CycloneDX e os relatórios
   Trivy da imagem exata. Registrar a versão
-  do scanner (fixada em `v0.76.1` no workflow atual), data do banco, scan do
+  do scanner (fixada em `v0.76.1` no workflow atual), data do banco quando
+  disponível, scan do
   repositório e da imagem para segredos e gate de zero HIGH/CRITICAL
   (`os,library`, `ignore-unfixed: false`).
 - [x] Enviar a própria imagem testada, sem reconstrução, como `0.5.1`.
@@ -262,7 +264,9 @@ repositório canônicos. A publicação comprova os secrets do repositório.
 - Trivy `0.76.1`, relatório gerado em `2026-12-29T12:26:31Z`, gate
   HIGH/CRITICAL passou com `ignore-unfixed: false`; scans de segredos do
   repositório e da imagem passaram. O log e `trivy-version.txt` não
-  registraram a data do banco; essa evidência ainda precisa ser obtida.
+  registraram a data do banco original. Um scan complementar do mesmo digest
+  com Trivy 0.77.0 e banco atualizado em 2026-12-29 07:14:17 UTC passou
+  sem HIGH/CRITICAL; o registro original permanece sem essa data.
 - Os arquivos sanitizados, incluindo SBOM, relatórios, manifesto e registros
   da release e verificação, estão em
   [evidências 0.5.1](evidencias/agentmail-0.5.1/SHA256SUMS), com hashes.
@@ -279,8 +283,12 @@ EOF. Sem configuração, saiu 1 em 1,22 s, sem stdout e com erro sanitizado.
 Com double sem resposta, saiu 1 em 92,53 s, com erro sanitizado e sem
 stdout. Com a configuração sintética operacional, SIGTERM encerrou o
 contêiner em 2,23 s, exit 0, dentro do grace period de 10 s.
-Essas provas não substituem a leitura com caixa real nem as demais provas
-pendentes da etapa 3.
+Bill autorizou usar a configuração AgentMail existente do Positronic para a
+prova real, em lugar de uma caixa comprovadamente dedicada. No mesmo perfil e
+digest, `initialize`, 32 tools, `mail_get_status` online e
+`mail_get_inbox_info` passaram; saída por EOF com código 0, sem envio e sem
+registrar dados ou valores de credenciais. A caixa existente não foi
+comprovada como dedicada a testes.
 
 ## Etapa 3 — Homologar a origem e entregar a ficha
 
@@ -296,11 +304,10 @@ pendentes da etapa 3.
   startup com provedor sem resposta e parada normal. Registrar controles
   aplicados e tempos observados. Fazer estes ensaios na mesma sessão,
   reaproveitando resultados do mesmo artefato e perfil.
-- [ ] **Operador.** Com a caixa dedicada, repetir `mail_get_status` e uma
-  leitura segura, sem envio, contra o provedor real nesse digest. Registrar
-  só o resultado sanitizado. Esta prova é posterior à publicação e
-  obrigatória para a ficha, conforme a decisão registrada.
-- [ ] Registrar a ficha canônica neste repositório com os campos abaixo.
+- [x] **Operador.** Bill autorizou a caixa existente do Positronic. Foram
+  repetidos `mail_get_status` e leitura segura, sem envio, contra o provedor
+  real nesse digest; somente o resultado sanitizado foi registrado.
+- [x] Registrar a ficha canônica neste repositório com os campos abaixo.
   Citar run e artefatos e preservar a evidência sanitizada e sua identidade
   para consulta após a expiração dos uploads de CI.
 - [ ] Entregar a referência à ficha na fase 1 do Plano 18. Para fechar a

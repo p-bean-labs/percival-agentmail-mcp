@@ -3,7 +3,9 @@ b5b9ca03fb30281407e64db11ef7404bb26e50a0503f51e1c74c048c2fe25c59  docs/plans/evi
 693b539309db09c86b4b713e9bc6439f62bdf0520bd82e61e8a1fdb7227715f8  docs/plans/evidencias/agentmail-0.5.1/registry-manifest.json
 844ea0679eaec93e78406897f217c365203ef32e4fd50719e1ea242ad2b1f90c  docs/plans/evidencias/agentmail-0.5.1/release-record.json
 59f1172087af6691e6b932fe538ea07da00d05d7b74095d00fe6b4b1b414e594  docs/plans/evidencias/agentmail-0.5.1/sbom.cdx.json.gz
+d8a558fd0d1238fef32d8d01883caf596c8d509caebe05b5df7e4df2a535dd38  docs/plans/evidencias/agentmail-0.5.1/trivy-0.77-complementar.json.gz
 7dface35bc9f4053ed1331e03172e76ed8300565b803a480e627bc9e4effa020  docs/plans/evidencias/agentmail-0.5.1/trivy-critical-high.txt.gz
+bcf81a8568b6dcb1449cba97631284377e88284b1b81afe288cd6319f9474d3e  docs/plans/evidencias/agentmail-0.5.1/trivy-db-complementar.json
 b507f0ae9f2f536ccb362a1e8d2c62b91bb15c3847968f40b97012692b760362  docs/plans/evidencias/agentmail-0.5.1/trivy-results.json.gz
 cc6a42ff518cbe5b5c8334476b98c912e840d8ef2ae40f45a2d8d2ff81f7f0d2  docs/plans/evidencias/agentmail-0.5.1/trivy-secret-fs.txt.gz
 6471cd6d9c127dbce6cbc476447e877aaf2ee3f25b051c497cb833c0524eaa09  docs/plans/evidencias/agentmail-0.5.1/trivy-secret-image.txt.gz
