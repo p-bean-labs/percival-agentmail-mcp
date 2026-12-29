@@ -1,6 +1,6 @@
 # 🤖 Percival AgentMail - percival.OS MCP
 
-**Version 0.5.0**
+**Version 0.5.1**
 
 [![Python](https://img.shields.io/badge/python-3.11%2B-yellow.svg)]()
 [![MCP](https://img.shields.io/badge/mcp-server-blue.svg)]()

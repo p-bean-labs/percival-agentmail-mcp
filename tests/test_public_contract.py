@@ -37,7 +37,7 @@ SERVER_JSON = REPO_ROOT / "docs" / "mcp" / "percival-agentmail-mcp" / "server.js
 PBLABS_YAML = REPO_ROOT / "docs" / "mcp" / "percival-agentmail-mcp" / "pblabs.app.yaml"
 CI_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 
-VERSION = "0.5.0"
+VERSION = "0.5.1"
 
 # The eight Calendar tools of this phase (§4.2 of the refactor plan).
 CALENDAR_TOOLS = (
@@ -227,6 +227,13 @@ def test_the_version_is_aligned_everywhere() -> None:
     assert project_block, "the lock must carry the project entry"
     assert project_block.group(1) == VERSION
 
+    # ``docs/mcp`` holds operator-only catalog drafts that the public
+    # checkout does not carry (see .gitignore). The copy that ships is
+    # validated in pblabs-mcp-index, so this half of the alignment only
+    # runs where the drafts exist.
+    if not (SERVER_JSON.exists() and PBLABS_YAML.exists()):
+        pytest.skip("operator-only distribution metadata is absent from this checkout")
+
     server_json = json.loads(SERVER_JSON.read_text(encoding="utf-8"))
     assert server_json["version"] == VERSION
     package = server_json["packages"][0]
@@ -258,7 +265,23 @@ def test_the_plan_inventory_agrees_with_the_code() -> None:
     """The §4.2 table of the plan and the code name the same permissions."""
     from percival_agentmail_mcp.client import CALENDAR_TOOL_PERMISSIONS
 
-    plan = (REPO_ROOT / "docs" / "plans" / "2026-11-23-agentmail-2.0.26-refactor-plan.md").read_text(encoding="utf-8")
+    # The refactor plan is operator-only: the public checkout does not
+    # carry ``docs/plans``, and the closed copy lives under ``closed/``.
+    plan_path = next(
+        (
+            path
+            for path in (
+                REPO_ROOT / "docs" / "plans" / "2026-11-23-agentmail-2.0.26-refactor-plan.md",
+                REPO_ROOT / "docs" / "plans" / "closed" / "2026-11-23-agentmail-2.0.26-refactor-plan.md",
+            )
+            if path.exists()
+        ),
+        None,
+    )
+    if plan_path is None:
+        pytest.skip("the refactor plan is operator-only and absent from this checkout")
+
+    plan = plan_path.read_text(encoding="utf-8")
     section = plan.split("### 4.2 Calendar", 1)[1].split("### 5.", 1)[0]
 
     rows = re.findall(r"^\|\s*`(mail_\w+)`\s*\|.*?\|\s*`(calendar[\w_]+)`\s*\|", section, re.MULTILINE)

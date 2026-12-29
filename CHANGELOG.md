@@ -6,6 +6,23 @@ versioning follows [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.1] — 2026-12-28
+
+The public surface is unchanged: **32 tools** and 3 prompts, with the same
+names, schemas and error envelopes. This release carries the startup and
+shutdown hardening, the `preview` fencing and the file-based credential
+references of the managed execution profile.
+
+### Added
+
+- `AGENTMAIL_API_KEY_FILE` and `AGENTMAIL_INBOX_ID_FILE` read each
+  credential from a regular file mounted read-only by the launcher — the
+  form the managed profile uses, so the value stays outside the container
+  environment and outside the agent configuration. Literal
+  `AGENTMAIL_API_KEY` / `AGENTMAIL_INBOX_ID` values keep precedence for
+  development, and a symlink, an unreadable file or an empty file is
+  refused with a message that names the variable only.
+
 ### Fixed
 
 - Startup now exits when configuration is missing, unreadable or rejected
