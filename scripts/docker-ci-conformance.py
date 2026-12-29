@@ -96,11 +96,15 @@ def main() -> int:
             print(f"Compose service missing: {args.compose_service}", file=sys.stderr)
             return 1
         healthcheck = service.get("healthcheck")
+        volumes = service.get("volumes") or []
+        networks = service.get("networks") or {}
         if (
             service.get("stdin_open") is not True
             or service.get("tty", False) is not False
             or service.get("ports")
             or service.get("restart") not in (None, "no")
+            or volumes
+            or not networks
             or (healthcheck and healthcheck.get("disable") is not True)
         ):
             print(f"Compose stdio contract failed for {args.compose_service}", file=sys.stderr)
@@ -374,7 +378,8 @@ def main() -> int:
             )
             return 1
     calls = " + " + args.safe_tool if args.safe_tool else ""
-    print(f"stdio MCP conformance passed: initialize + tools/list{calls} ({len(tools)} tools)")
+    provider = "provider verification (double): startup health check passed; " if args.mock_agentmail else ""
+    print(f"stdio MCP conformance passed: {provider}initialize + tools/list{calls} ({len(tools)} tools)")
     return 0
 
 

@@ -35,6 +35,16 @@ ALLOWED_CONTENT_DISPOSITIONS: frozenset[str] = frozenset({"inline", "attachment"
 # Server identifier.
 SERVER_NAME = "percival-agentmail"
 
+# Managed profile: fixed in-container destinations of the two credential
+# files. The launcher mounts each file individually and read-only at these
+# paths and the profile declares the matching ``AGENTMAIL_API_KEY_FILE`` /
+# ``AGENTMAIL_INBOX_ID_FILE`` reference. The values themselves never enter
+# the container environment or the agent configuration. Literal
+# ``AGENTMAIL_API_KEY`` / ``AGENTMAIL_INBOX_ID`` values stay supported for
+# local development and fixtures only.
+API_KEY_FILE_DESTINATION = "/app/.secrets/agentmail_api_key"
+INBOX_ID_FILE_DESTINATION = "/app/.secrets/agentmail_inbox_id"
+
 # System labels reserved by the AgentMail upstream. Adding/removing any
 # of these via the SDK is rejected with HTTP 400 "Cannot use system
 # label". ``mail_mark_thread_read`` and ``mail_send_draft`` therefore

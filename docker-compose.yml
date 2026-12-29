@@ -23,8 +23,11 @@
 #
 #        export AGENTMAIL_API_KEY_FILE="$HOME/.config/percival/agentmail_api_key"
 #
-#   3. The server reads AGENTMAIL_API_KEY_FILE from inside the container;
-#      Compose mounts the file read-only at /run/secrets/.
+#   3. The server reads AGENTMAIL_API_KEY_FILE from inside the container.
+#      Compose mounts each file individually, read-only, at the managed
+#      destinations /app/.secrets/agentmail_api_key and
+#      /app/.secrets/agentmail_inbox_id. The managed profile declares only
+#      those file references; literal values stay a development override.
 #   4. Store the inbox identifier in a second file, outside this repository:
 #        install -m 600 /dev/null "$HOME/.config/percival/agentmail_inbox_id"
 #        printf '%s' "$AGENTMAIL_INBOX_ID" > "$HOME/.config/percival/agentmail_inbox_id"
@@ -113,9 +116,9 @@ services:
       # Secret by reference, never by value: the path the server reads
       # inside the container. The host-side path is picked up from
       # AGENTMAIL_API_KEY_FILE when the secret below is defined.
-      AGENTMAIL_API_KEY_FILE: /run/secrets/agentmail_api_key
+      AGENTMAIL_API_KEY_FILE: /app/.secrets/agentmail_api_key
       # Both secrets are read natively from mounted files by the server.
-      AGENTMAIL_INBOX_ID_FILE: /run/secrets/agentmail_inbox_id
+      AGENTMAIL_INBOX_ID_FILE: /app/.secrets/agentmail_inbox_id
       # Non-secret settings come from the operator's shell or the project
       # `.env`. They are declared here by name so `docker compose config`
       # renders only these keys.
@@ -124,15 +127,23 @@ services:
     # The API key is mounted read-only from a path outside the
     # repository. `create_host_path: false` makes a missing key file a
     # loud startup failure instead of a silently created directory.
+    networks:
+      - agentmail
     secrets:
       - source: agentmail_api_key
-        target: agentmail_api_key
+        target: /app/.secrets/agentmail_api_key
       - source: agentmail_inbox_id
-        target: agentmail_inbox_id
+        target: /app/.secrets/agentmail_inbox_id
     # stdio MCP transport: no ports exposed, no healthcheck (stdio has
     # no HTTP endpoint). The MCP client attaches to the container's
     # stdin and reads stdout; SIGTERM cleanly closes the AgentMail
     # httpx pool via the server lifespan shutdown hook (HIGH-03).
+
+networks:
+  # Bridge with egress. The server needs outbound access to the AgentMail
+  # API and nothing else: no published ports, no data bind, no workspace bind.
+  agentmail:
+    driver: bridge
 
 secrets:
   agentmail_api_key:

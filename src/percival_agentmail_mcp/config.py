@@ -3,6 +3,28 @@
 Hardened with Pydantic validators so invalid configuration is rejected
 at startup, never at runtime. Sensitive values are masked in any
 ``repr``, ``str`` or ``model_dump`` to prevent accidental leakage.
+
+Credential delivery
+-------------------
+Each credential accepts two references:
+
+* ``AGENTMAIL_API_KEY`` / ``AGENTMAIL_INBOX_ID`` — literal values, kept
+  for local development and test fixtures only.
+* ``AGENTMAIL_API_KEY_FILE`` / ``AGENTMAIL_INBOX_ID_FILE`` — a regular
+  file mounted read-only by the launcher. This is the only form the
+  managed profile uses: the value stays outside the container
+  environment and outside the agent configuration.
+
+Precedence is literal-first and is preserved on purpose: when both
+references are present the literal value wins and the file is not read
+at all. A managed profile therefore declares only the ``*_FILE``
+references, and a development shell can still override a mounted file
+without unmounting it.
+
+File references must point to a regular file (a symlink is refused), be
+readable by the runtime UID and hold a non-empty value. Every failure
+names the environment variable only — never the path, the file content
+or the underlying OS message.
 """
 
 import logging
@@ -80,18 +102,30 @@ class ServerConfig(BaseSettings):
 
     @model_validator(mode="before")
     @classmethod
-    def load_api_key_file(cls, values: Any) -> Any:
+    def load_credential_files(cls, values: Any) -> Any:
+        """Resolve ``*_FILE`` references when no literal value is set.
+
+        A literal value always wins over the file reference, so the
+        file is not even opened in that case.
+        """
         if not isinstance(values, dict):
             return values
         resolved = dict(values)
         for value_name, file_name in (("api_key", "api_key_file"), ("inbox_id", "inbox_id_file")):
             if resolved.get(value_name) or not resolved.get(file_name):
                 continue
-            path = Path(resolved[file_name])
             env_name = f"AGENTMAIL_{file_name.upper()}"
+            path = Path(resolved[file_name])
             if path.is_symlink() or not path.is_file():
                 raise ValueError(f"{env_name} must refer to a regular file")
-            value = path.read_text(encoding="utf-8").strip()
+            try:
+                content = path.read_text(encoding="utf-8")
+            except OSError:
+                # Unreadable file (permissions, I/O, race with the
+                # launcher): report the reference only. Neither the path
+                # nor the OS message reaches the caller or the log.
+                raise ValueError(f"{env_name} must be a readable regular file") from None
+            value = content.strip()
             if not value:
                 raise ValueError(f"{env_name} is empty")
             resolved[value_name] = value

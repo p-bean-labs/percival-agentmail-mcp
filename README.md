@@ -434,13 +434,15 @@ Or without compose, pointing straight at the image:
 
 ### Configuration
 
-`AGENTMAIL_API_KEY` and `AGENTMAIL_INBOX_ID` are mandatory values. Prefer
-`AGENTMAIL_API_KEY_FILE` and `AGENTMAIL_INBOX_ID_FILE`, each pointing to a
-regular read-only mounted file; literal environment values remain supported
-for local development but are not the recommended manager configuration.
-Startup requires egress to the AgentMail API for its health check;
-`AGENTMAIL_TIMEOUT` and `AGENTMAIL_MAX_RESULTS` have safe defaults. A literal
-value takes precedence when both a value and its `*_FILE` setting are supplied.
+`AGENTMAIL_API_KEY` and `AGENTMAIL_INBOX_ID` are mandatory values. The managed
+profile uses only `AGENTMAIL_API_KEY_FILE` and `AGENTMAIL_INBOX_ID_FILE`,
+mounted individually and read-only at `/app/.secrets/agentmail_api_key` and
+`/app/.secrets/agentmail_inbox_id` for UID/GID 1000. Literal environment
+values remain supported for local development and take precedence: when both
+a literal and its `*_FILE` reference are set, the file is not read.
+Startup requires egress to the AgentMail API for its health check and does
+not call the provider when configuration is missing or unreadable.
+`AGENTMAIL_TIMEOUT` and `AGENTMAIL_MAX_RESULTS` have safe defaults.
 
 The Compose fixture mounts both files read-only. For direct Docker use,
 mount credential files read-only and set their in-container `*_FILE` paths;

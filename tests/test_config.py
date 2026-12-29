@@ -238,6 +238,68 @@ def test_load_config_ignores_ambient_dotenv(monkeypatch: pytest.MonkeyPatch, tmp
         load_config()
 
 
+def test_literal_value_takes_precedence_over_file(tmp_path: Path) -> None:
+    """Development literals win; the file is not read."""
+    key_file = tmp_path / "agentmail_api_key"
+    key_file.write_text("am_file_secret_not_used", encoding="utf-8")
+    key_file.chmod(0)
+    inbox_file = tmp_path / "agentmail_inbox_id"
+    inbox_file.write_text("file@agentmail.to", encoding="utf-8")
+
+    cfg = ServerConfig(
+        _env_file=None,
+        api_key="am_literal_secret_012345",
+        api_key_file=key_file,
+        inbox_id="literal@agentmail.to",
+        inbox_id_file=inbox_file,
+    )
+
+    assert cfg.api_key == "am_literal_secret_012345"
+    assert cfg.inbox_id == "literal@agentmail.to"
+
+
+def test_config_rejects_missing_credential_file(tmp_path: Path) -> None:
+    missing = tmp_path / "absent"
+    with pytest.raises(ValidationError, match="regular file"):
+        ServerConfig(_env_file=None, api_key_file=missing, inbox_id="file@agentmail.to")
+
+
+def test_config_rejects_empty_credential_file(tmp_path: Path) -> None:
+    empty = tmp_path / "agentmail_api_key"
+    empty.write_text("   \n", encoding="utf-8")
+    with pytest.raises(ValidationError, match="empty"):
+        ServerConfig(_env_file=None, api_key_file=empty, inbox_id="file@agentmail.to")
+
+
+def test_config_rejects_unreadable_credential_file(tmp_path: Path) -> None:
+    blocked = tmp_path / "agentmail_api_key"
+    blocked.write_text("am_unreadable_secret_value", encoding="utf-8")
+    blocked.chmod(0)
+    with pytest.raises(ValidationError, match="readable regular file") as exc:
+        ServerConfig(_env_file=None, api_key_file=blocked, inbox_id="file@agentmail.to")
+    assert "am_unreadable_secret_value" not in str(exc.value)
+    assert str(blocked) not in str(exc.value)
+
+
+def test_load_config_file_errors_are_sanitized(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    blocked = tmp_path / "agentmail_api_key"
+    blocked.write_text("am_unreadable_secret_value", encoding="utf-8")
+    blocked.chmod(0)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("AGENTMAIL_API_KEY_FILE", str(blocked))
+    monkeypatch.setenv("AGENTMAIL_INBOX_ID", "hidden@agentmail.to")
+    monkeypatch.delenv("AGENTMAIL_API_KEY", raising=False)
+    monkeypatch.delenv("AGENTMAIL_ENV_FILE", raising=False)
+    with caplog.at_level("ERROR"), pytest.raises(ValueError, match="Missing or invalid"):
+        load_config()
+    logged = "\n".join(record.getMessage() for record in caplog.records)
+    assert "am_unreadable_secret_value" not in logged
+    assert "hidden@agentmail.to" not in logged
+    assert "Traceback" not in caplog.text
+
+
 def test_load_config_reads_explicit_env_file(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     env_file = tmp_path / "selected.env"
     env_file.write_text(

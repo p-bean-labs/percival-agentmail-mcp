@@ -75,6 +75,29 @@ def test_dockerfile_reinstalls_project_from_copied_source() -> None:
     assert "uv sync --no-dev --no-editable --locked --reinstall-package percival-agentmail-mcp" in instructions
 
 
+def test_compose_mounts_managed_secret_destinations() -> None:
+    from percival_agentmail_mcp.constants import (
+        API_KEY_FILE_DESTINATION,
+        INBOX_ID_FILE_DESTINATION,
+    )
+
+    service = _service_block(COMPOSE.read_text(encoding="utf-8"), "server")
+    assert f"AGENTMAIL_API_KEY_FILE: {API_KEY_FILE_DESTINATION}" in service
+    assert f"AGENTMAIL_INBOX_ID_FILE: {INBOX_ID_FILE_DESTINATION}" in service
+    assert f"target: {API_KEY_FILE_DESTINATION}" in service
+    assert f"target: {INBOX_ID_FILE_DESTINATION}" in service
+    assert "/run/secrets/" not in service
+    assert "volumes:" not in service
+
+
+def test_compose_uses_bridge_egress_without_published_ports() -> None:
+    text = COMPOSE.read_text(encoding="utf-8")
+    service = _service_block(text, "server")
+    assert "networks:" in service
+    assert "driver: bridge" in text
+    assert "ports:" not in service
+
+
 def test_stdio_service_has_no_http_surface() -> None:
     """stdio transport: stdin in, JSON-RPC out — no ports, no healthcheck."""
     service = _service_block(COMPOSE.read_text(encoding="utf-8"), "server")

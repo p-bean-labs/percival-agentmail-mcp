@@ -31,7 +31,7 @@ destino antes de declarar uma versão instalável.
 
 ## Perfil de execução e mudanças
 
-- [ ] **1.1 · Padronizar os arquivos de credenciais.** Usar
+- [x] **1.1 · Padronizar os arquivos de credenciais.** Usar
   `AGENTMAIL_API_KEY_FILE` e `AGENTMAIL_INBOX_ID_FILE`, com destinos
   `/app/.secrets/agentmail_api_key` e `/app/.secrets/agentmail_inbox_id`.
   Conferir leitura pelo UID/GID 1000 e a montagem individual somente leitura
@@ -40,7 +40,7 @@ destino antes de declarar uma versão instalável.
   documentar a precedência existente de valores literais para desenvolvimento.
   Exercitar arquivos ausentes, inválidos, ilegíveis e válidos. Conferir a redação
   de chave, identidade da caixa e respostas do provedor em erros e logs.
-- [ ] **1.2 · Fixar o perfil de rede e readiness.** Executar com rede bridge e
+- [x] **1.2 · Fixar o perfil de rede e readiness.** Executar com rede bridge e
   egress necessário ao AgentMail, sem binds de dados ou de workspace. Tratar
   configuração faltante antes do startup no gestor. Qualificar o timeout de
   startup e respostas para indisponibilidade, credencial recusada e caixa
@@ -49,7 +49,7 @@ destino antes de declarar uma versão instalável.
   `mail_get_status` e leitura segura. Nenhum envio de mensagem compõe o smoke.
   [Lifespan do servidor](../../src/percival_agentmail_mcp/server.py) ·
   [Controles do perfil](../../docker-compose.yml)
-- [ ] **1.3 · Qualificar parada e troca de configuração.** Verificar stdio com
+- [x] **1.3 · Qualificar parada e troca de configuração.** Verificar stdio com
   stdout exclusivo do protocolo, um init e encerramento por EOF, SIGINT e
   SIGTERM. O código dá até 2 s à chamada em curso e até 5 s ao fechamento
   do pool. Provar uma grace period efetiva com margem para esses limites no
@@ -59,6 +59,37 @@ destino antes de declarar uma versão instalável.
   perfil novo. Para rotação e retorno de imagem, testar uma revisão
   descartável da configuração, preservando o acesso anterior até a validação.
   [Relatório de readiness](../../../positronic-bean-IaC/docs/reports/2026-10-26-percival-agentmail-mcp-iac-readiness-report.md)
+
+### Evidência da etapa — 2026-12-28
+
+Qualificação local no Engine 29.10.1, plataforma `linux/amd64`. A imagem
+exercitada é `percival-agentmail-mcp:0.5.0-stage1-dirty`, ID
+`sha256:e2f3d8de667642ce6164f3aa7bf2de820212fa0985d1a0f1d979ee17814f4c2c`,
+rótulo de revisão `b59a31c841d274086188d7cb4b3c1687cf03f7f6-dirty`. Não é
+pin de release: a etapa 2 reconstrói a partir do SHA limpo. O relato
+completo fica no checkout local, fora da árvore pública.
+
+| Prova | Resultado |
+| --- | --- |
+| Configuração ausente, stdin aberto | exit 1 em 1,22 s; zero chamadas ao provedor |
+| Arquivos válidos, UID 1000, mounts somente leitura | `initialize`, 32 tools, `mail_get_status` online |
+| 401 / 404 | exit 1 em 1,37 s; sem chave, caixa ou corpo do provedor nos logs |
+| Provedor mudo, timeout 30 s | exit 1 em 92,99 s; 3 tentativas |
+| EOF / SIGINT / SIGTERM com stdin aberto | exit 0; SIGTERM em 2,27 s, sem `SIGKILL` |
+| Rotação e retorno de imagem | revisão anterior preservada; A e B voltaram a responder |
+| Caixa dedicada, sem envio | `mail_get_status` online; leitura segura `active`; startup 1,56 s |
+
+Requisito para confirmação pelo gestor no Plano 18, ainda não exercido
+pelo broker:
+
+- montar só os dois arquivos em `/app/.secrets/agentmail_api_key` e
+  `/app/.secrets/agentmail_inbox_id`, individuais e somente leitura, lidos
+  pelo UID/GID 1000; não colocar os valores no ambiente;
+- não iniciar o container enquanto a configuração faltar;
+- rede bridge com egress ao AgentMail, sem bind de dados ou de workspace;
+- grace period de parada de pelo menos 10 s (o código reserva até 7 s);
+- espera de startup maior que `3 × AGENTMAIL_TIMEOUT` mais a folga medida
+  (92,99 s com o padrão de 30 s) quando o provedor não responde.
 
 ## Publicação da imagem no Docker Hub
 

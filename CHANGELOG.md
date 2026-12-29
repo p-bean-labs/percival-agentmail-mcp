@@ -6,6 +6,16 @@ versioning follows [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Startup now exits when configuration is missing, unreadable or rejected
+  by the provider, even if the MCP client keeps stdin open. The failure
+  names the HTTP status or a transport failure and does not chain the
+  provider body, the request URL or the inbox identifier.
+- `SIGINT` and `SIGTERM` finish the stdio process after the 2 s drain and
+  the bounded pool close. The previous image logged the shutdown hook and
+  then stayed running until the launcher sent `SIGKILL`.
+
 ### Security
 
 - **`preview` is now delimited as external data.** The `preview` field —
