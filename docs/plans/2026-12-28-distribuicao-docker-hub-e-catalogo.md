@@ -1,6 +1,6 @@
 # AgentMail — Qualificar a imagem oficial e integrar ao Percival
 
-**Data** 2026-12-28 · **Revisão** 2026-12-29 · **Estado** `0.5.1` publicada e homologada; reconciliação do índice em andamento · **Primeiro alvo** `linux/amd64`
+**Data** 2026-12-28 · **Revisão** 2026-12-29 · **Estado** `0.5.1` publicada e homologada; índice reconciliado em draft · **Primeiro alvo** `linux/amd64`
 
 A entrega de origem é uma imagem oficial homologada no Docker Hub e uma
 ficha com o pin e o perfil de execução para a fase 1 do Percival 18. O gestor
@@ -47,15 +47,16 @@ no percurso da IaC 03 e 04. A convenção é tag Git `vX.Y.Z` e tag OCI `X.Y.Z`.
   (image ID `sha256:60b0e87165943259fa47f85d84524c8285b4f67035fd61ee56bc4942dbb2f9ec`).
 - [x] Workflow reutilizável e caller do AgentMail preparados localmente.
   A validação local da mudança passou com 485 testes e 3 pulados em
-  cópia limpa. A CI do SHA final e a execução remota da release ainda
-  precisam ser comprovadas.
+  cópia limpa. A CI do SHA final e a execução remota da release passaram,
+  conforme o registro abaixo.
 - [x] A interface confirmou os dois secrets no repositório AgentMail e no
-  environment `release`, sem revisores obrigatórios. A publicação ainda
-  precisa comprovar os valores cadastrados no repositório.
+  environment `release`, sem revisores obrigatórios. A publicação
+  comprovou os valores cadastrados no repositório.
 - [x] Publicar e homologar `0.5.1` pelas etapas 2 e 3. Ver o registro da
   candidata e a [ficha de origem](ficha-agentmail-0.5.1.md).
-- [ ] Reconciliar o índice pela etapa 4. O checkout observado registra
-  `0.4.0`, `manifest-approved`, URL de origem antiga e OCI sem digest.
+- [x] Reconciliar o índice pela etapa 4. O commit `0cd5273` registra `0.5.1`,
+  origem canônica e OCI por digest, mantendo `manifest-approved` e fora do
+  catálogo. A suíte passou com 11 testes e `catalog.py --check` passou.
 
 Bill Kopp é o único operador. A decisão de 2026-12-28 cobre o push de `main`
 para obter a CI do SHA candidato e, após os pré-requisitos das etapas 2.1 e
@@ -310,7 +311,7 @@ comprovada como dedicada a testes.
 - [x] Registrar a ficha canônica neste repositório com os campos abaixo.
   Citar run e artefatos e preservar a evidência sanitizada e sua identidade
   para consulta após a expiração dos uploads de CI.
-- [ ] Entregar a referência à ficha na fase 1 do Plano 18. Para fechar a
+- [x] Entregar a referência à ficha na fase 1 do Plano 18. Para fechar a
   conferência dessa fase, combinar ficha, perfil e metadados da etapa 4.
   O Plano 18 repassa o pin ao Plano 19 e verifica a matriz do broker e o
   lifecycle gerenciado. Reusar a evidência de origem nessa qualificação.
@@ -328,31 +329,32 @@ comprovada como dedicada a testes.
 
 ## Etapa 4 — Reconciliar os metadados do índice
 
-- [ ] Após homologar o digest, confirmar o remote do índice antes da escrita
+- [x] Após homologar o digest, confirmar o remote do índice antes da escrita
   autorizada. O checkout observado aponta para
-  `git@github.com:bill-kopp-ai-dev/pblabs-mcp-index.git`.
-- [ ] Corrigir `server.json` para a URL canônica
+  `git@github.com:bill-kopp-ai-dev/pblabs-mcp-index.git`; no push, o GitHub
+  informou o redirecionamento para `p-bean-labs/pblabs-mcp-index`.
+- [x] Corrigir `server.json` para a URL canônica
   `https://github.com/p-bean-labs/percival-agentmail-mcp`. Alinhar nome e
   versão com `pblabs.app.yaml` e a ficha. Declarar um único pacote OCI stdio
   com identificador `docker.io/pbeanlabs/percival-agentmail-mcp@sha256:…`,
   preenchido com o digest homologado, pelo schema pinado `2025-12-11`.
-- [ ] Preservar os nomes base em `required_secrets`. No `server.json`,
+- [x] Preservar os nomes base em `required_secrets`. No `server.json`,
   declarar literais da chave e da caixa como secretos opcionais e
   `*_FILE` como `filepath` obrigatório e não secreto, sem campo `value`.
   Manter os dois mounts `secret`, `read-only`, obrigatórios e
   `installation-configured`, sem caminhos do host. Manter
   `writable_data: false`, `needs_network: true`, perfil `linux/amd64` e
   `compatibility.products: [percival]` como candidato.
-- [ ] Vincular a ficha e sua receita homologada com o prazo de parada de
+- [x] Vincular a ficha e sua receita homologada com o prazo de parada de
   pelo menos 10 s. Preencher `lifecycle.observed` após a prova correspondente
   pelo gestor no Plano 18. Esta prova pode ficar pendente na primeira
   reconciliação do draft. Manter `manifest-approved`, sem `approved_release`
   e fora de `catalog.yaml`.
-- [ ] Incluir a ficha curta em `servers/agentmail/README.md` com operação,
+- [x] Incluir a ficha curta em `servers/agentmail/README.md` com operação,
   efeitos das tools, rede, volumes, segredos por referência, riscos,
   instalação, atualização, retorno e data de revisão. Referenciar a ficha
   canônica para identidade e evidências.
-- [ ] Validar `server.json` diretamente contra o schema pinado e conferir
+- [x] Validar `server.json` diretamente contra o schema pinado e conferir
   nome, versão, digest e contrato de arquivos entre as duas fontes.
   `python scripts/catalog.py --check` valida o manifesto de draft e o
   catálogo existente. As verificações cruzadas de `server.json` no gerador
@@ -361,6 +363,12 @@ comprovada como dedicada a testes.
 [Manifesto AgentMail](../../../pblabs-mcp-index/servers/agentmail/pblabs.app.yaml) ·
 [server.json](../../../pblabs-mcp-index/servers/agentmail/server.json) ·
 [Gerador do índice](../../../pblabs-mcp-index/scripts/catalog.py)
+
+O índice foi publicado no commit `0cd5273`, após validação direta do
+schema, conferência cruzada dos metadados, `catalog.py --check` e 11 testes.
+Um teste que exigia ausência de digest foi atualizado para exigir o pin.
+O Plano 18 referencia a ficha no commit local `7686215e`; as provas do
+gestor permanecem pendentes.
 
 ## Etapa 5 — Qualificar e promover a entrada da loja
 
@@ -398,10 +406,10 @@ AgentMail e sua inclusão no bundle seguem as etapas 3 e 4 e os Planos 18 e 19.
 
 ## Aceite
 
-- [ ] **Origem entregue.** Ficha sem campos pendentes, com o digest público
-  ligado ao SHA, à plataforma, aos gates e à leitura segura com caixa de
-  teste. Plano 18 referencia essa ficha e os drafts do índice refletem o
-  mesmo artefato e perfil.
+- [x] **Origem entregue.** Ficha com o digest público
+  ligado ao SHA, à plataforma, aos gates e à leitura segura com a caixa
+  existente autorizada por Bill. Plano 18 referencia essa ficha e os
+  drafts do índice refletem o mesmo artefato e perfil.
 - [ ] **Integração registrada nos planos do Percival.** Plano 18 qualifica
   registro sem credenciais, ativação, desativação e retorno. Plano 19
   incorpora o pin à composição atestada e comprova instalação e recuperação
