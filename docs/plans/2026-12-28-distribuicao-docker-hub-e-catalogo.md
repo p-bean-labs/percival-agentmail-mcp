@@ -8,7 +8,8 @@ registra o AgentMail como **Aguardando configuração** e só inicia o servidor
 e oferece suas ferramentas após validar a configuração. O Plano 19 consome
 o pin validado pelo Plano 18 na composição atestada do instalador. O Plano
 20 usa o estado do gestor e recebe as credenciais pela configuração autenticada.
-A entrada instalável na loja tem aceite próprio.
+A qualificação e a promoção na loja estão fora do escopo deste plano e
+seguem os planos próprios da IaC.
 
 [Percival 18 — Runtime](../../../nanobot/docs/plans/18-2026-12-28-percival-runtime-mcps-incluidos.md) ·
 [Percival 19 — Instalador](../../../nanobot/docs/plans/19-2026-12-28-percival-instalador-mcps-incluidos.md) ·
@@ -64,8 +65,8 @@ para obter a CI do SHA candidato e, após os pré-requisitos das etapas 2.1 e
 com caixa real após o push OCI e, após a homologação, a ficha no
 Plano 18 e o commit e push dos metadados no índice em `manifest-approved`.
 Em 2026-12-29, Bill autorizou a caixa existente do Positronic em lugar da
-caixa dedicada inicialmente prevista. A promoção na loja exige decisão
-separada, ainda pendente. Na decisão de
+caixa dedicada inicialmente prevista. A promoção na loja não será executada
+neste ciclo. Na decisão de
 2026-12-29, Bill dispensou revisores obrigatórios, proteção de `main` contra
 exclusão e force-push e environments individuais para os MCPs.
 
@@ -90,10 +91,10 @@ Perfil candidato para a ficha e para a validação no Plano 18:
   `no-new-privileges`. O Plano 18 verifica os controles efetivos do broker.
 - Sem configuração, o app falha antes de contatar o provedor. No gestor,
   o registro fica pendente sem iniciar o contêiner. Dimensionar a espera
-  por `initialize` para três tentativas de `AGENTMAIL_TIMEOUT`, acrescidas
-  de backoff e folga operacional. Com timeout padrão de 30 s, os 92,99 s
-  medidos são o total observado. Reavaliar o orçamento no digest e no
-  Engine qualificados.
+  por `initialize` para três tentativas com o timeout HTTP
+  `AGENTMAIL_TIMEOUT`, acrescidas de backoff e folga operacional. Com o
+  padrão de 30 s, a prova direta de `0.5.1` observou 92,53 s com o
+  provedor sem resposta. O Plano 18 verifica o orçamento pelo gestor.
 - Grace period de pelo menos 10 s pela receita. Em parada, o app reserva
   até 2 s para a chamada em curso e até 5 s para fechar o pool. A revisão
   anterior de uma configuração fica disponível até validar a substituta.
@@ -159,8 +160,8 @@ posterior ao primeiro push pelo fluxo novo.
   `DOCKERHUB_TOKEN` nos secrets do repositório AgentMail. A interface
   confirmou os nomes em **Settings → Secrets and variables → Actions →
   Repository secrets**. A conta GitHub `p-bean-labs` é pessoal. O fluxo
-  novo dispensa o environment `release`; o login e o push da etapa 2.3
-  ainda precisam comprovar os valores e a permissão efetiva.
+  novo dispensa o environment `release`. O login e o push da release
+  confirmaram os valores cadastrados no repositório e a permissão efetiva.
   [Secrets de repositório](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets#creating-secrets-for-a-repository)
 - [ ] Após o primeiro push bem-sucedido pelo fluxo compartilhado, remover
   a cópia dos dois secrets cadastrados no environment `release` do AgentMail.
@@ -228,13 +229,16 @@ autenticação. O push da próxima release comprova a publicação pelo fluxo.
   Preservar `verify-record.json` em `release-verification-<SHA>`.
   Para HTTP 429, até quatro tentativas com 30/60/90 s no mesmo pin. Em
   erro de acesso ou manifesto ausente, parar e diagnosticar.
-- [ ] Registrar o estado após cada falha. Se o push já ocorreu, classificar
-  a imagem como **publicada, homologação pendente**. Recuperar o digest
-  e a evidência existentes. Recuperar a atestação e o pull por digest em
-  execuções que não façam push. Como `publish` inclui o push e a atestação,
-  a opção de repetir o job inteiro após um push bem-sucedido é inadequada.
-  Se os bytes ou o SHA precisarem mudar após a tag, abrir nova versão.
-  Conservar as tags Git e OCI já publicadas.
+#### Recuperação em caso de falha
+
+Registrar o estado após cada falha. Após um push bem-sucedido com a
+homologação incompleta, classificar a imagem como **publicada, homologação
+pendente** e recuperar o digest e a evidência existentes. Em caso de
+falha na atestação ou no pull, recuperar a etapa afetada separadamente
+com o digest existente e sem novo push. O workflow atual reúne push e
+atestação em `publish` e executa `verify` após o sucesso desse job.
+Se os bytes ou o SHA precisarem mudar após a tag, abrir nova versão.
+Conservar as tags Git e OCI já publicadas.
 
 ### Registro da candidata `0.5.1` — 2026-12-29
 
@@ -316,11 +320,11 @@ comprovada como dedicada a testes.
   O Plano 18 repassa o pin ao Plano 19 e verifica a matriz do broker e o
   lifecycle gerenciado. Reusar a evidência de origem nessa qualificação.
 
-### Campos da ficha a preencher na homologação
+### Campos da ficha de homologação
 
 | Campo | Conteúdo exigido |
 | --- | --- |
-| Identidade | `pblabs.percival-agentmail`, `io.github.p-bean-labs/percival-agentmail-mcp` (nome proposto), Positronic Bean Labs, MIT |
+| Identidade | `pblabs.percival-agentmail`, `io.github.p-bean-labs/percival-agentmail-mcp`, Positronic Bean Labs, MIT |
 | Origem | Repositório canônico, SHA completo, versão do produto, tag Git, run da CI e run da tag |
 | Artefato | Repositório OCI, tag, digest de registry, digest do manifesto da plataforma, image ID e `linux/amd64`. Referência `repo:tag@sha256:…` para aquisição e `repo@sha256:…` para o catálogo |
 | Evidência | Manifesto de build com bases e lock, attestation e verificação, SBOM, scan e banco, pull anônimo, conformance e leitura real, cada qual ligado ao artefato que cobriu |
@@ -346,10 +350,10 @@ comprovada como dedicada a testes.
   `writable_data: false`, `needs_network: true`, perfil `linux/amd64` e
   `compatibility.products: [percival]` como candidato.
 - [x] Vincular a ficha e sua receita homologada com o prazo de parada de
-  pelo menos 10 s. Preencher `lifecycle.observed` após a prova correspondente
-  pelo gestor no Plano 18. Esta prova pode ficar pendente na primeira
-  reconciliação do draft. Manter `manifest-approved`, sem `approved_release`
+  pelo menos 10 s. Manter `manifest-approved`, sem `approved_release`
   e fora de `catalog.yaml`.
+- [ ] Atualizar `lifecycle.observed` após a prova pelo gestor no Plano 18.
+  Na reconciliação do draft, os campos continuam sem verificação pelo gestor.
 - [x] Incluir a ficha curta em `servers/agentmail/README.md` com operação,
   efeitos das tools, rede, volumes, segredos por referência, riscos,
   instalação, atualização, retorno e data de revisão. Referenciar a ficha
@@ -370,39 +374,21 @@ Um teste que exigia ausência de digest foi atualizado para exigir o pin.
 O Plano 18 referencia a ficha no commit local `7686215e`; as provas do
 gestor permanecem pendentes.
 
-## Etapa 5 — Qualificar e promover a entrada da loja
+## Loja — Fora do escopo deste ciclo
 
-Esta etapa segue a ordem da IaC 03, que prioriza Notes no piloto. A origem do
-AgentMail e sua inclusão no bundle seguem as etapas 3 e 4 e os Planos 18 e 19.
+A qualificação e a promoção da entrada seguem os planos
+[IaC 03](../../../positronic-bean-IaC/docs/plans/03-loja-mcp-docker-hub.md)
+e [IaC 04](../../../positronic-bean-IaC/docs/plans/04-percival-mcp-agentico.md),
+em trabalho futuro. A instalação dos MCPs incluídos no Percival usa o bundle
+fixado do Plano 19 e não depende da promoção no catálogo. A prova do gestor
+permanece no Plano 18 e pode ser reaproveitada quando aplicável.
 
-- [ ] Corrigir no índice a divergência de validação dos segredos antes de
-  gerar o snapshot de ensaio. O gerador hoje compara `required_secrets`
-  apenas aos literais com `isRequired` e `isSecret` verdadeiros. O gestor
-  do Percival também aceita o par de literal secreto opcional e
-  `*_FILE` obrigatório, não secreto e `filepath`, com mount secreto obrigatório
-  somente leitura no destino correspondente. Alinhar o gerador a esse
-  contrato, preservando o caso de segredo literal obrigatório dos demais
-  apps. Verificar a aceitação do perfil AgentMail e a rejeição de mount
-  ausente ou gravável, par incompleto e segredo com `value`. A correção no
-  índice pertence ao trabalho de catálogo e requer a autorização aplicável.
-  [Consumidor do catálogo no Percival](../../../nanobot/nanobot/mcp_docker/catalog.py)
-- [ ] Em cópia isolada do índice, declarar a entrada candidata com
-  `approved` e `approved_release` igual à versão e gerar o catálogo para
-  ensaio. Fixar o SHA-256 do catálogo e validar os hashes dos arquivos
-  referenciados. Usar configuração schema 2, política independente de
-  aquisição no broker e consentimento local. Qualificar aquisição por
-  digest, entrega dos arquivos e lifecycle com o gestor. Reusar as
-  provas aplicáveis do mesmo digest e perfil do Plano 18 e executar os
-  passos específicos do catálogo e do Plano 4 da IaC.
-  [IaC 04 — Fluxo do gestor](../../../positronic-bean-IaC/docs/plans/04-percival-mcp-agentico.md)
-- [ ] Após a qualificação e a autorização de promoção, incluir a entrada
-  no catálogo compartilhado com `review.status: approved` e
-  `approved_release` igual à versão homologada. Gerar com
-  `python scripts/catalog.py --write` duas vezes e conferir determinismo.
-  Executar `--check` e a suíte do índice, incluindo recusa de entrada
-  sem digest. Registrar o commit e hash do catálogo promovido e publicar
-  pelo remote confirmado. A geração de `public/apps/<id>/app.json` e a CI
-  do índice são tarefas comuns da IaC 03.
+Para o trabalho futuro da loja, permanece registrada a divergência no gerador
+do índice. O gerador compara `required_secrets` aos nomes marcados como
+obrigatórios e secretos no `server.json`. Na entrada do AgentMail, os
+literais são secretos opcionais e as referências `*_FILE` são obrigatórias,
+com mounts secretos somente leitura. A validação cruzada da entrada
+promovida precisa aceitar esse contrato.
 
 ## Aceite
 
@@ -410,13 +396,12 @@ AgentMail e sua inclusão no bundle seguem as etapas 3 e 4 e os Planos 18 e 19.
   ligado ao SHA, à plataforma, aos gates e à leitura segura com a caixa
   existente autorizada por Bill. Plano 18 referencia essa ficha e os
   drafts do índice refletem o mesmo artefato e perfil.
-- [ ] **Integração registrada nos planos do Percival.** Plano 18 qualifica
+- [ ] **Integração concluída nos planos do Percival.** Plano 18 qualifica
   registro sem credenciais, ativação, desativação e retorno. Plano 19
   incorpora o pin à composição atestada e comprova instalação e recuperação
   na matriz aplicável. Plano 20 entrega a configuração autenticada e a
   projeção de estado do gestor.
-- [ ] **Loja promovida separadamente.** Snapshot e política validados pelo
-  gestor, autorização de promoção registrada e entrada reproduzível com o
-  mesmo digest da ficha. Compatibilidade com Positronic pertence ao Plano
-  05 da IaC. Docker MCP Catalog, GitHub Pages, claim no MCP Registry
-  oficial e imagens `linux/arm64` ficam fora deste ciclo.
+
+Compatibilidade com Positronic pertence ao Plano 05 da IaC. Promoção na
+loja, Docker MCP Catalog, GitHub Pages, claim no MCP Registry oficial e
+imagens `linux/arm64` ficam fora deste ciclo.
