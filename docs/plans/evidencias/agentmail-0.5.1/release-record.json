@@ -1,0 +1,13 @@
+{
+  "image_id": "sha256:9440ac35b2c8e9852009d7380bc678942c263cb9365da6558fd0a4dda1ef07a4",
+  "license": "MIT",
+  "platform": "linux/amd64",
+  "platform_manifest_digest": "sha256:addc49e7fd7b7e00937f7cccd49af2fa4d98aaa868337b8b1409b93b3d65c934",
+  "published_digest": "sha256:addc49e7fd7b7e00937f7cccd49af2fa4d98aaa868337b8b1409b93b3d65c934",
+  "repository": "docker.io/pbeanlabs/percival-agentmail-mcp",
+  "revision": "b95c8959c2e638c1d36b7dab0c2a47056a99f6b1",
+  "source_commit": "b95c8959c2e638c1d36b7dab0c2a47056a99f6b1",
+  "tag": "0.5.1",
+  "version": "0.5.1",
+  "workflow_run": "https://github.com/p-bean-labs/percival-agentmail-mcp/actions/runs/52519923944"
+}

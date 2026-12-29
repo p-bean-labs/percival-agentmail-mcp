@@ -1,0 +1,17 @@
+{
+  "base_images": [
+    "python:3.12-slim-trixie@sha256:2b4f19dae3a777dfc3b76730bda1e82e1f66ab2a2686fa93ca78edbfb4f04ffe",
+    "ghcr.io/astral-sh/uv:${UV_VERSION}-python${PYTHON_VERSION}-bookworm-slim@sha256:cc9311ae7d42ccb51f6ac10c8ab8526de8a3f484b36349fd87af8e5ced7079c0",
+    "debian:forky-slim@sha256:4cee6ff3ebc49e32d55a857e25164ef8e5f8fecff2a186c6393f7e8bd8c23b53"
+  ],
+  "dependency_locks_sha256": {
+    "uv.lock": "ba109cf0958767af143dfd15c88ebfe65a4fd55cef6f50f17162c595c3ba92e6"
+  },
+  "image": "mcp:release-candidate",
+  "image_id": "sha256:9440ac35b2c8e9852009d7380bc678942c263cb9365da6558fd0a4dda1ef07a4",
+  "platform": "linux/amd64",
+  "repo_digests": [],
+  "revision": "b95c8959c2e638c1d36b7dab0c2a47056a99f6b1",
+  "source_sha": "b95c8959c2e638c1d36b7dab0c2a47056a99f6b1",
+  "version": "0.5.1"
+}

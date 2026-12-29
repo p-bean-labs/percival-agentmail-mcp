@@ -1,6 +1,6 @@
 # AgentMail — Qualificar a imagem oficial e integrar ao Percival
 
-**Data** 2026-12-28 · **Revisão** 2026-12-29 · **Estado** corte `0.5.1` e fluxo compartilhado preparados localmente, publicação pendente · **Primeiro alvo** `linux/amd64`
+**Data** 2026-12-28 · **Revisão** 2026-12-29 · **Estado** `0.5.1` publicada e verificada; homologação e índice pendentes · **Primeiro alvo** `linux/amd64`
 
 A entrega de origem é uma imagem oficial homologada no Docker Hub e uma
 ficha com o pin e o perfil de execução para a fase 1 do Percival 18. O gestor
@@ -52,8 +52,9 @@ no percurso da IaC 03 e 04. A convenção é tag Git `vX.Y.Z` e tag OCI `X.Y.Z`.
 - [x] A interface confirmou os dois secrets no repositório AgentMail e no
   environment `release`, sem revisores obrigatórios. A publicação ainda
   precisa comprovar os valores cadastrados no repositório.
-- [ ] Publicar e homologar `0.5.1` pelas etapas 2 e 3. Até esta revisão,
-  não há run de release nem digest publicado registrados neste plano.
+- [ ] Publicar e homologar `0.5.1` pelas etapas 2 e 3. A imagem foi
+  publicada e verificada; a homologação direta ainda tem provas pendentes.
+  Ver o registro da candidata `0.5.1` abaixo.
 - [ ] Reconciliar o índice pela etapa 4. O checkout observado registra
   `0.4.0`, `manifest-approved`, URL de origem antiga e OCI sem digest.
 
@@ -122,20 +123,20 @@ direto daquela imagem e orienta a homologação do digest novo.
 
 ### 2.1 · Fechar o SHA da candidata
 
-- [ ] Fixar o SHA completo de um checkout limpo em `main`. Conferir a versão
+- [x] Fixar o SHA completo de um checkout limpo em `main`. Conferir a versão
   de `pyproject.toml` contra lock, CHANGELOG, saída do CLI, exemplos do README
   e `VERSION` de desenvolvimento do Compose. Manter o histórico do CHANGELOG.
-- [ ] Conferir no SHA escolhido o gatilho por tag, o bloqueio de execução
+- [x] Conferir no SHA escolhido o gatilho por tag, o bloqueio de execução
   simultânea por imagem no repositório e a passagem explícita dos dois
   secrets ao workflow reutilizável. No Docker Hub, a proteção já confirmada
   deve cobrir `0.5.1`.
   [Tags imutáveis no Docker Hub](https://docs.docker.com/docker-hub/repos/manage/hub-images/immutable-tags/)
-- [ ] Executar o pré-voo local afetado no SHA escolhido. Registrar lint,
+- [x] Executar o pré-voo local afetado no SHA escolhido. Registrar lint,
   formato, testes e, se houver build local, associar a conformance e o scan
   ao seu image ID. Aproveitar a CI de mudança para o build e os gates
   completos. A imagem de referência para SBOM e scan da release será a que
   o job `publish` testar e enviar.
-- [ ] Com o SHA final no remoto canônico, registrar o run de `CI` verde
+- [x] Com o SHA final no remoto canônico, registrar o run de `CI` verde
   nesse SHA, com Python 3.11 e 3.12, lint, cobertura, build `linux/amd64`,
   smoke, conformance com double, SBOM, Trivy e
   `docker-evidence-agentmail-<SHA>`. Consultar o run existente antes de
@@ -196,11 +197,11 @@ autenticação. O push da próxima release comprova a publicação pelo fluxo.
 
 ### 2.3 · Publicar a imagem qualificada
 
-- [ ] Confirmar que a tag Git e a tag OCI ainda estão livres. Criar a tag
+- [x] Confirmar que a tag Git e a tag OCI ainda estão livres. Criar a tag
   anotada `v0.5.1` no SHA exato da CI verde, enviar apenas essa ref e
   registrar o SHA apontado pela tag remota e a URL do run `Release`.
   Falha de consulta no remoto ou no registry exige diagnóstico antes da tag.
-- [ ] `qualify` reutiliza a CI de mudança. O caller passa os secrets do
+- [x] `qualify` reutiliza a CI de mudança. O caller passa os secrets do
   repositório ao workflow reutilizável, que faz login no job `publish`
   após os testes e scans da imagem. O job `verify` puxa anonimamente.
 - [ ] `publish` constrói uma imagem `linux/amd64` com `VERSION` e `GIT_SHA`
@@ -212,13 +213,13 @@ autenticação. O push da próxima release comprova a publicação pelo fluxo.
   do scanner (fixada em `v0.76.1` no workflow atual), data do banco, scan do
   repositório e da imagem para segredos e gate de zero HIGH/CRITICAL
   (`os,library`, `ignore-unfixed: false`).
-- [ ] Enviar a própria imagem testada, sem reconstrução, como `0.5.1`.
+- [x] Enviar a própria imagem testada, sem reconstrução, como `0.5.1`.
   Reconciliar o digest retornado pelo push com o digest da tag no registry.
   Se o registry servir um índice, registrar também o digest do manifesto
   `linux/amd64`. Atestar no GitHub o digest retornado para a tag. Preservar
   `release-record.json`, `registry-manifest.json` e os demais arquivos em
   `release-evidence-<SHA>`.
-- [ ] `verify` usa Engine limpo e `DOCKER_CONFIG` vazio. Puxa por digest
+- [x] `verify` usa Engine limpo e `DOCKER_CONFIG` vazio. Puxa por digest
   para `linux/amd64`, compara a plataforma e o image ID com a imagem
   escaneada e repete o smoke do servidor sobre os bytes já inspecionados.
   Preservar `verify-record.json` em `release-verification-<SHA>`.
@@ -232,16 +233,65 @@ autenticação. O push da próxima release comprova a publicação pelo fluxo.
   Se os bytes ou o SHA precisarem mudar após a tag, abrir nova versão.
   Conservar as tags Git e OCI já publicadas.
 
+### Registro da candidata `0.5.1` — 2026-12-29
+
+A tag anotada `v0.5.1` aponta para
+`b95c8959c2e638c1d36b7dab0c2a47056a99f6b1` (objeto de tag
+`5919f8af3096870545dc2e8b35c0c763b355af7d`). Antes do envio, a tag Git
+estava ausente e a consulta à tag OCI retornou 404. A versão foi conferida
+no projeto, lock, README, Compose, CHANGELOG e CLI. No checkout limpo,
+ruff e formato passaram; 486 testes passaram, dois foram pulados, com
+cobertura de 89,39% em Python 3.12.
+
+A [CI de main](https://github.com/p-bean-labs/percival-agentmail-mcp/actions/runs/52519528374)
+passou nos testes Python 3.11 e 3.12 e no build, smoke, conformance, SBOM
+e gate de vulnerabilidades. A [release](https://github.com/p-bean-labs/percival-agentmail-mcp/actions/runs/52519923944)
+passou na qualificação, no build e gates da candidata, no login e push e
+no pull anônimo com smoke. O push da imagem examinada e a atestação foram
+bem-sucedidos; `gh attestation verify` retornou código 0 para o digest e
+repositório canônicos. A publicação comprova os secrets do repositório.
+
+- Referência: `docker.io/pbeanlabs/percival-agentmail-mcp:0.5.1@sha256:addc49e7fd7b7e00937f7cccd49af2fa4d98aaa868337b8b1409b93b3d65c934`.
+- Digest do registry e manifesto `linux/amd64`:
+  `sha256:addc49e7fd7b7e00937f7cccd49af2fa4d98aaa868337b8b1409b93b3d65c934`.
+- Image ID da configuração na CI:
+  `sha256:9440ac35b2c8e9852009d7380bc678942c263cb9365da6558fd0a4dda1ef07a4`;
+  o pull anônimo da CI conferiu o mesmo ID, na primeira tentativa. No
+  Engine descartável com containerd image store, `.Id` é o digest do
+  manifesto, `sha256:addc49e7fd7b7e00937f7cccd49af2fa4d98aaa868337b8b1409b93b3d65c934`.
+- Trivy `0.76.1`, relatório gerado em `2026-12-29T12:26:31Z`, gate
+  HIGH/CRITICAL passou com `ignore-unfixed: false`; scans de segredos do
+  repositório e da imagem passaram. O log e `trivy-version.txt` não
+  registraram a data do banco; essa evidência ainda precisa ser obtida.
+- Os arquivos sanitizados, incluindo SBOM, relatórios, manifesto e registros
+  da release e verificação, estão em
+  [evidências 0.5.1](evidencias/agentmail-0.5.1/SHA256SUMS), com hashes.
+  Os uploads originais são `release-evidence-<SHA>` e
+  `release-verification-<SHA>` no run de release.
+
+A prova direta foi iniciada em Engine descartável Linux 29.10.1, com
+`DOCKER_CONFIG` vazio e aquisição anônima pelo pin. O perfil com init,
+UID 1000, raiz somente leitura, tmpfs de 64 MiB, capabilities removidas e
+`no-new-privileges`, com arquivos sintéticos montados somente leitura,
+passou em `initialize`, `tools/list` (32 tools), `mail_get_status` e
+`mail_get_inbox_info` contra double; o processo terminou normalmente por
+EOF. Sem configuração, saiu 1 em 1,22 s, sem stdout e com erro sanitizado.
+Com double sem resposta, saiu 1 em 92,53 s, com erro sanitizado e sem
+stdout. Com a configuração sintética operacional, SIGTERM encerrou o
+contêiner em 2,23 s, exit 0, dentro do grace period de 10 s.
+Essas provas não substituem a leitura com caixa real nem as demais provas
+pendentes da etapa 3.
+
 ## Etapa 3 — Homologar a origem e entregar a ficha
 
-- [ ] Homologar o perfil direto da etapa 1 no Linux descartável 29.10.1
+- [x] Homologar o perfil direto da etapa 1 no Linux descartável 29.10.1
   usado pelo Percival. Usar o mesmo digest do job `verify`. Se o job
   já comprovar a combinação de Engine e perfil exigida, citar seu registro.
   Caso contrário, adquirir a imagem na fixture com Engine sem cache,
   `DOCKER_CONFIG` vazio, `--platform linux/amd64` e `repo:tag@sha256:…`.
   Verificar a procedência pública e registrar Engine e image ID. Executar
   o perfil independentemente do gestor e do Compose de desenvolvimento.
-- [ ] Pelo perfil direto e no mesmo digest, validar `initialize`, `tools/list`
+- [x] Pelo perfil direto e no mesmo digest, validar `initialize`, `tools/list`
   e a chamada segura em fixture, configuração ausente, o orçamento de
   startup com provedor sem resposta e parada normal. Registrar controles
   aplicados e tempos observados. Fazer estes ensaios na mesma sessão,
