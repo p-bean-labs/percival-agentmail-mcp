@@ -81,8 +81,8 @@ ARG GIT_SHA=unknown
 # preserving the historical team attribution.
 LABEL org.opencontainers.image.title="Percival AgentMail MCP" \
       org.opencontainers.image.description="Percival AgentMail MCP server — the Nanobot agent's own email service" \
-      org.opencontainers.image.source="https://github.com/bill-kopp-ai-dev/percival-agentmail-mcp" \
-      org.opencontainers.image.documentation="https://github.com/bill-kopp-ai-dev/percival-agentmail-mcp/blob/main/README.md" \
+      org.opencontainers.image.source="https://github.com/p-bean-labs/percival-agentmail-mcp" \
+      org.opencontainers.image.documentation="https://github.com/p-bean-labs/percival-agentmail-mcp/blob/main/README.md" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.authors="Positronic Bean Labs (historically: percival.OS Team)" \
       org.opencontainers.image.vendor="Positronic Bean Labs" \

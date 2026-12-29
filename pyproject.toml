@@ -27,9 +27,9 @@ dependencies = [
 ]
 
 [project.urls]
-Repository = "https://github.com/bill-kopp-ai-dev/percival.OS"
-Issues = "https://github.com/bill-kopp-ai-dev/percival.OS/issues"
-Changelog = "https://github.com/bill-kopp-ai-dev/percival.OS/blob/main/percival-agentmail-mcp/CHANGELOG.md"
+Repository = "https://github.com/p-bean-labs/percival-agentmail-mcp"
+Issues = "https://github.com/p-bean-labs/percival-agentmail-mcp/issues"
+Changelog = "https://github.com/p-bean-labs/percival-agentmail-mcp/blob/main/CHANGELOG.md"
 
 [dependency-groups]
 dev = [
