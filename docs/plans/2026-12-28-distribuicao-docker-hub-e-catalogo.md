@@ -374,6 +374,42 @@ Um teste que exigia ausência de digest foi atualizado para exigir o pin.
 O Plano 18 referencia a ficha no commit local `7686215e`; as provas do
 gestor permanecem pendentes.
 
+## Conferência local da integração — 2026-12-29
+
+Para a fase 1 do Plano 18, a versão `0.5.1`, o SHA da tag, o pin OCI,
+a plataforma, os dois pares de variáveis de segredo, os destinos somente
+leitura e o prazo de parada de 10 s foram conferidos entre a ficha, os
+registros da release, o Compose e o índice em `0cd5273`. No índice, os
+11 testes passaram e `catalog.py --check` validou o catálogo com zero
+entradas.
+
+No Percival em `7686215e`, passaram 213 testes de `tests/mcp_docker` e
+dos módulos WebUI `test_mcp_presets_api.py` e `test_mcp_presets_runtime.py`,
+com Python 3.12 em ambiente temporário e dependências do lock. A suíte
+emitiu nove avisos de serialização do Pydantic em fixtures. A cobertura
+inclui resolução de referências de segredo por arquivo, política de
+mounts, lifecycle do broker e rotas autenticadas do gestor.
+
+- **Plano 18.** A prova com o digest oficial pelo gestor exige o
+  provisionamento do bundle e as transições da fase 3. O broker desse
+  checkout já solicita init, remoção de capabilities e
+  `no-new-privileges`. O caminho de criação ainda precisa aplicar e
+  conferir a raiz somente leitura, o tmpfs de 64 MiB em `/tmp` e o prazo
+  de parada de 10 s da receita homologada. O acesso ao daemon Docker
+  foi negado nesta sessão. Para preencher `lifecycle.observed`, falta
+  observar no Engine qualificado o registro sem startup, a ativação com
+  os arquivos, as chamadas seguras, a parada, a desativação e o retorno
+  à configuração anterior pelo gestor.
+- **Plano 19.** Falta uma composição atestada do instalador com o pin
+  conferido e a prova de instalação e recuperação nas plataformas
+  previstas, usando o conjunto broker/gateway qualificado no Plano 18.
+- **Plano 20.** Falta validar pela WebUI a entrega autenticada dos dois
+  arquivos privados e a projeção do estado do AgentMail incluído, usando
+  as transições do Plano 18.
+- **Limpeza operacional.** A exclusão das cópias dos secrets no
+  environment `release` continua pendente de autorização específica
+  para a exclusão no GitHub.
+
 ## Loja — Fora do escopo deste ciclo
 
 A qualificação e a promoção da entrada seguem os planos
