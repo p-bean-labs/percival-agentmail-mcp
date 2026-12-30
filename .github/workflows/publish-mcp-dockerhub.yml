@@ -75,6 +75,9 @@ jobs:
       # check and the push below never overlap: the tag that is verified
       # absent here is the tag that gets published.
       #
+      # Preparing the destination is documented in
+      # docs/operations/docker-hub-administration.md.
+      #
       # The registry answers a manifest request for a public repository with
       # MANIFEST_UNKNOWN when the tag is absent, and with UNAUTHORIZED when
       # the repository is private or does not exist. That distinction is the

@@ -151,8 +151,17 @@ O cadastro dos secrets pode avançar em paralelo à CI de `main`. A criação
 da tag depende da CI verde e do cadastro. A remoção da cópia antiga é
 posterior ao primeiro push pelo fluxo novo.
 
-- [x] Bill confirmou pela UI que `pbeanlabs/percival-agentmail-mcp` existe,
-  é público e tem a proteção contra republicação definida em 2.1.
+- [x] Bill confirmou pela UI que `pbeanlabs/percival-agentmail-mcp` existe
+  e é público. **A proteção contra republicação estava desligada**: em
+  2026-12-30 a API do Hub reportou `immutable_tags_settings={"enabled":
+  false, "rules": [".*"]}` para esse repositório, com a regra cadastrada e o
+  interruptor desligado. A proteção foi habilitada no mesmo dia por
+  `PATCH /v2/namespaces/pbeanlabs/repositories/percival-agentmail-mcp/immutabletags`
+  com `{"immutable_tags": true, "immutable_tags_rules": [".*"]}`; a resposta
+  confirmou `{"enabled": true, "rules": [".*"]}` e o endpoint `verify` da
+  regra `.*` devolveu `["0.5.1"]`, a tag publicada daquele repositório, que
+  passa a ser imutável. O procedimento está registrado em
+  [administração do Docker Hub](../operations/docker-hub-administration.md).
 - [x] Bill decidiu compartilhar com os MCPs o token pessoal do Percival e
   adotar rotação. A UI mostrou permissões Read, Write e Delete nos
   repositórios acessíveis pela conta `pbeanlabs` e expiração em 2027-03-12.
