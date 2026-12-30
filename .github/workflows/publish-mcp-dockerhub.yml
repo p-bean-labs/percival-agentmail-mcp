@@ -70,6 +70,149 @@ jobs:
           fi
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
+      # The destination is checked before anything is built. The workflow
+      # concurrency group above serializes the releases of one image, so this
+      # check and the push below never overlap: the tag that is verified
+      # absent here is the tag that gets published. The check is fail-closed
+      # on purpose. Only an explicit MANIFEST_UNKNOWN from the registry
+      # proves that a version tag is absent; every other answer aborts the
+      # release instead of being read as an absence.
+      - name: Guard the destination registry
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PYTHON'
+          import base64
+          import json
+          import os
+          import time
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+
+          IMAGE_REPO = os.environ["IMAGE_REPO"]
+          REPOSITORY = IMAGE_REPO.split("/", 1)[1]
+          VERSION = os.environ["VERSION"]
+          USERNAME = os.environ["DOCKERHUB_USERNAME"]
+          PASSWORD = os.environ["DOCKERHUB_TOKEN"]
+          REGISTRY = os.environ.get("REGISTRY_BASE_URL", "https://registry.hub.docker.com")
+          TOKEN_URL = os.environ.get("REGISTRY_TOKEN_URL", "https://auth.docker.io/token")
+          ATTEMPTS = 4
+          RETRY_SECONDS = int(os.environ.get("REGISTRY_RETRY_SECONDS", "30"))
+          ACCEPT = (
+              "application/vnd.oci.image.index.v1+json,"
+              "application/vnd.docker.distribution.manifest.list.v2+json,"
+              "application/vnd.oci.image.manifest.v1+json,"
+              "application/vnd.docker.distribution.manifest.v2+json"
+          )
+
+
+          class GuardError(Exception):
+              """The destination could not be proven safe for this publication."""
+
+
+          def fetch(url, headers):
+              request = urllib.request.Request(url, headers=headers)
+              try:
+                  with urllib.request.urlopen(request, timeout=30) as response:
+                      return response.status, response.read().decode("utf-8", "replace")
+              except urllib.error.HTTPError as error:
+                  return error.code, error.read().decode("utf-8", "replace")
+              except OSError as error:
+                  return 0, str(error)
+
+
+          def fetch_verdict(url, headers):
+              """Retry only the answers that carry no verdict: 429 and 5xx."""
+              status, body = 0, ""
+              for attempt in range(1, ATTEMPTS + 1):
+                  status, body = fetch(url, headers)
+                  if status and status != 429 and status < 500:
+                      return status, body
+                  if attempt < ATTEMPTS:
+                      time.sleep(RETRY_SECONDS * attempt)
+              return status, body
+
+
+          def registry_token(credentials=None):
+              scope = f"repository:{REPOSITORY}:pull"
+              url = f"{TOKEN_URL}?service=registry.docker.io&scope={urllib.parse.quote(scope, safe='')}"
+              headers = {}
+              if credentials:
+                  raw = base64.b64encode(":".join(credentials).encode()).decode()
+                  headers["Authorization"] = f"Basic {raw}"
+              status, body = fetch_verdict(url, headers)
+              if status != 200:
+                  raise GuardError(f"the registry refused the token request (HTTP {status})")
+              try:
+                  return json.loads(body)["access_token"]
+              except (json.JSONDecodeError, KeyError) as error:
+                  raise GuardError(f"the registry token response is unusable: {error}") from error
+
+
+          def error_code(body):
+              try:
+                  errors = json.loads(body).get("errors") or []
+              except json.JSONDecodeError:
+                  return ""
+              return errors[0].get("code", "") if errors else ""
+
+
+          def tags(token):
+              return fetch_verdict(
+                  f"{REGISTRY}/v2/{REPOSITORY}/tags/list",
+                  {"Authorization": f"Bearer {token}", "Accept": ACCEPT},
+              )
+
+
+          def manifest(token, reference):
+              return fetch_verdict(
+                  f"{REGISTRY}/v2/{REPOSITORY}/manifests/{reference}",
+                  {"Authorization": f"Bearer {token}", "Accept": ACCEPT},
+              )
+
+
+          def main():
+              # 1. The destination must exist for the account that publishes.
+              status, _ = tags(registry_token((USERNAME, PASSWORD)))
+              if status == 404:
+                  raise GuardError(f"{IMAGE_REPO} does not exist; create the repository as public before publishing")
+              if status in (401, 403):
+                  raise GuardError("the Docker Hub credentials cannot read the destination repository")
+              if status != 200:
+                  raise GuardError(f"inconclusive registry answer (HTTP {status}) while reading {IMAGE_REPO}")
+
+              # 2. It must be readable without credentials, as the verify job requires.
+              anonymous = registry_token()
+              status, _ = tags(anonymous)
+              if status in (401, 403):
+                  raise GuardError(f"{IMAGE_REPO} is not public; the anonymous pull of the release would fail")
+              if status != 200:
+                  raise GuardError(f"inconclusive registry answer (HTTP {status}) for the anonymous read of {IMAGE_REPO}")
+
+              # 3. The version tag must be absent. Only MANIFEST_UNKNOWN proves it.
+              status, body = manifest(anonymous, VERSION)
+              if status == 200:
+                  raise GuardError(
+                      f"the tag {IMAGE_REPO}:{VERSION} already exists in the registry; refusing to overwrite published bytes"
+                  )
+              if status != 404 or error_code(body) != "MANIFEST_UNKNOWN":
+                  raise GuardError(
+                      f"inconclusive registry answer (HTTP {status}/{error_code(body)}) for the tag "
+                      f"{IMAGE_REPO}:{VERSION}; the publication is aborted"
+                  )
+              print(f"registry guard passed: {IMAGE_REPO} is public and the tag {VERSION} is absent")
+
+
+          try:
+              main()
+          except GuardError as error:
+              print(f"::error::{error}")
+              raise SystemExit(1) from error
+          PYTHON
       - name: Build the candidate
         uses: docker/build-push-action@v6
         with:
