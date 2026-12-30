@@ -5,6 +5,10 @@ Docker Hub repository. Every MCP publisher calls the same workflow, so its
 verdict has to be unambiguous: an error from the registry is never read as
 the absence of a tag.
 
+The registry answers a manifest request for a public repository with
+MANIFEST_UNKNOWN when the tag is absent, and with UNAUTHORIZED when the
+repository is private or missing. Only the first proves an absence.
+
 The tests drive the very script the workflow hands to the interpreter.
 The script is extracted from the workflow file, so the tested artifact is
 the deployed one.
@@ -57,18 +61,18 @@ def _guard_source() -> str:
 def _scenario(
     *,
     token_status: int = 200,
-    auth_tags: int = 200,
-    anonymous_tags: int = 200,
-    manifest: int = 404,
-    error_code: str = "MANIFEST_UNKNOWN",
+    auth_manifest: int = 404,
+    auth_code: str = "MANIFEST_UNKNOWN",
+    anonymous_manifest: int = 404,
+    anonymous_code: str = "MANIFEST_UNKNOWN",
 ) -> dict[str, Any]:
     """Describe the answers a registry gives for one test."""
     return {
         "token_status": token_status,
-        "auth_tags": auth_tags,
-        "anonymous_tags": anonymous_tags,
-        "manifest": manifest,
-        "error_code": error_code,
+        "auth_manifest": auth_manifest,
+        "auth_code": auth_code,
+        "anonymous_manifest": anonymous_manifest,
+        "anonymous_code": anonymous_code,
     }
 
 
@@ -99,19 +103,15 @@ def registry() -> Iterator[dict[str, Any]]:
                 authorized = "Authorization" in self.headers
                 self._reply(200, {"access_token": "auth-token" if authorized else "anonymous-token"})
                 return
-            if path.endswith("/tags/list"):
-                header = self.headers.get("Authorization", "")
-                key = "auth_tags" if header.endswith("auth-token") else "anonymous_tags"
-                self._reply(scenario[key], {"name": "pbeanlabs/percival", "tags": []})
-                return
             if "/manifests/" in path:
-                if scenario["manifest"] == 200:
+                header = self.headers.get("Authorization", "")
+                authenticated = header.endswith("auth-token")
+                status = scenario["auth_manifest"] if authenticated else scenario["anonymous_manifest"]
+                code = scenario["auth_code"] if authenticated else scenario["anonymous_code"]
+                if status == 200:
                     self._reply(200, {"schemaVersion": 2})
                     return
-                self._reply(
-                    scenario["manifest"],
-                    {"errors": [{"code": scenario["error_code"], "message": "unknown manifest"}]},
-                )
+                self._reply(status, {"errors": [{"code": code, "message": "unknown manifest"}]})
                 return
             self._reply(404, {"errors": [{"code": "UNSUPPORTED", "message": "unexpected path"}]})
 
@@ -168,31 +168,39 @@ def test_guard_passes_on_a_public_repository_without_the_tag(tmp_path: Path, reg
 
 def test_guard_refuses_a_tag_that_already_exists(tmp_path: Path, registry: dict[str, Any]) -> None:
     """Published bytes are never overwritten by a second release."""
-    registry["scenario"] = _scenario(manifest=200)
+    registry["scenario"] = _scenario(auth_manifest=200)
     result = _run_guard(tmp_path, registry)
     assert result.returncode == 1
     assert "already exists" in result.stdout
 
 
-def test_guard_refuses_a_repository_that_does_not_exist(tmp_path: Path, registry: dict[str, Any]) -> None:
-    """A missing repository would be created private by the push."""
-    registry["scenario"] = _scenario(auth_tags=404, error_code="NAME_UNKNOWN")
+def test_guard_refuses_a_tag_that_appears_between_the_two_probes(tmp_path: Path, registry: dict[str, Any]) -> None:
+    """A tag published while the guard reads the destination is still refused."""
+    registry["scenario"] = _scenario(anonymous_manifest=200)
     result = _run_guard(tmp_path, registry)
     assert result.returncode == 1
-    assert "does not exist" in result.stdout
+    assert "already exists" in result.stdout
 
 
-def test_guard_refuses_a_private_repository(tmp_path: Path, registry: dict[str, Any]) -> None:
-    """The verify job pulls anonymously, so the repository has to be public."""
-    registry["scenario"] = _scenario(anonymous_tags=401)
+def test_guard_refuses_a_repository_that_is_missing_or_private(tmp_path: Path, registry: dict[str, Any]) -> None:
+    """An anonymous reader gets no manifest scope when the repository is not public."""
+    registry["scenario"] = _scenario(anonymous_manifest=401, anonymous_code="UNAUTHORIZED")
     result = _run_guard(tmp_path, registry)
     assert result.returncode == 1
-    assert "not public" in result.stdout
+    assert "not readable without credentials" in result.stdout
+
+
+def test_guard_refuses_credentials_that_cannot_read(tmp_path: Path, registry: dict[str, Any]) -> None:
+    """Credentials that the registry refuses stop the release."""
+    registry["scenario"] = _scenario(auth_manifest=401, auth_code="UNAUTHORIZED")
+    result = _run_guard(tmp_path, registry)
+    assert result.returncode == 1
+    assert "credentials cannot read" in result.stdout
 
 
 def test_guard_refuses_an_inconclusive_registry_answer(tmp_path: Path, registry: dict[str, Any]) -> None:
     """A server error is not an absence."""
-    registry["scenario"] = _scenario(manifest=500, error_code="INTERNAL_ERROR")
+    registry["scenario"] = _scenario(anonymous_manifest=500, anonymous_code="INTERNAL_ERROR")
     result = _run_guard(tmp_path, registry)
     assert result.returncode == 1
     assert "inconclusive" in result.stdout
@@ -200,14 +208,14 @@ def test_guard_refuses_an_inconclusive_registry_answer(tmp_path: Path, registry:
 
 def test_guard_refuses_a_missing_code_that_is_not_manifest_unknown(tmp_path: Path, registry: dict[str, Any]) -> None:
     """Only MANIFEST_UNKNOWN proves that the tag is absent."""
-    registry["scenario"] = _scenario(manifest=404, error_code="NAME_UNKNOWN")
+    registry["scenario"] = _scenario(anonymous_manifest=404, anonymous_code="NAME_UNKNOWN")
     result = _run_guard(tmp_path, registry)
     assert result.returncode == 1
     assert "inconclusive" in result.stdout
 
 
 def test_guard_refuses_rejected_credentials(tmp_path: Path, registry: dict[str, Any]) -> None:
-    """Credentials that the registry refuses stop the release."""
+    """Credentials that the registry refuses to exchange for a token stop the release."""
     registry["scenario"] = _scenario(token_status=401)
     result = _run_guard(tmp_path, registry)
     assert result.returncode == 1
@@ -228,3 +236,9 @@ def test_guard_only_accepts_an_explicit_manifest_unknown() -> None:
     assert "MANIFEST_UNKNOWN" in source
     assert "GuardError" in source
     assert "raise SystemExit(1)" in source
+
+
+def test_guard_does_not_rely_on_the_tag_listing() -> None:
+    """An empty repository answers NAME_UNKNOWN on the listing, like a missing one."""
+    source = _guard_source()
+    assert "tags/list" not in source

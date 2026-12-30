@@ -73,10 +73,15 @@ jobs:
       # The destination is checked before anything is built. The workflow
       # concurrency group above serializes the releases of one image, so this
       # check and the push below never overlap: the tag that is verified
-      # absent here is the tag that gets published. The check is fail-closed
-      # on purpose. Only an explicit MANIFEST_UNKNOWN from the registry
-      # proves that a version tag is absent; every other answer aborts the
-      # release instead of being read as an absence.
+      # absent here is the tag that gets published.
+      #
+      # The registry answers a manifest request for a public repository with
+      # MANIFEST_UNKNOWN when the tag is absent, and with UNAUTHORIZED when
+      # the repository is private or does not exist. That distinction is the
+      # whole verdict: only MANIFEST_UNKNOWN proves the absence of the tag,
+      # so every other answer aborts the release. The tag listing cannot be
+      # used here: an empty repository answers NAME_UNKNOWN on it, exactly
+      # like a repository that does not exist.
       - name: Guard the destination registry
         env:
           VERSION: ${{ steps.meta.outputs.version }}
@@ -161,13 +166,6 @@ jobs:
               return errors[0].get("code", "") if errors else ""
 
 
-          def tags(token):
-              return fetch_verdict(
-                  f"{REGISTRY}/v2/{REPOSITORY}/tags/list",
-                  {"Authorization": f"Bearer {token}", "Accept": ACCEPT},
-              )
-
-
           def manifest(token, reference):
               return fetch_verdict(
                   f"{REGISTRY}/v2/{REPOSITORY}/manifests/{reference}",
@@ -176,34 +174,35 @@ jobs:
 
 
           def main():
-              # 1. The destination must exist for the account that publishes.
-              status, _ = tags(registry_token((USERNAME, PASSWORD)))
-              if status == 404:
-                  raise GuardError(f"{IMAGE_REPO} does not exist; create the repository as public before publishing")
-              if status in (401, 403):
-                  raise GuardError("the Docker Hub credentials cannot read the destination repository")
-              if status != 200:
-                  raise GuardError(f"inconclusive registry answer (HTTP {status}) while reading {IMAGE_REPO}")
-
-              # 2. It must be readable without credentials, as the verify job requires.
-              anonymous = registry_token()
-              status, _ = tags(anonymous)
-              if status in (401, 403):
-                  raise GuardError(f"{IMAGE_REPO} is not public; the anonymous pull of the release would fail")
-              if status != 200:
-                  raise GuardError(f"inconclusive registry answer (HTTP {status}) for the anonymous read of {IMAGE_REPO}")
-
-              # 3. The version tag must be absent. Only MANIFEST_UNKNOWN proves it.
-              status, body = manifest(anonymous, VERSION)
+              # 1. The account that publishes must read the destination, and the
+              #    tag must not be there yet.
+              status, body = manifest(registry_token((USERNAME, PASSWORD)), VERSION)
               if status == 200:
                   raise GuardError(
                       f"the tag {IMAGE_REPO}:{VERSION} already exists in the registry; refusing to overwrite published bytes"
                   )
-              if status != 404 or error_code(body) != "MANIFEST_UNKNOWN":
+              if status in (401, 403):
+                  raise GuardError("the Docker Hub credentials cannot read the destination repository")
+              if status != 404:
+                  raise GuardError(f"inconclusive registry answer (HTTP {status}) for {IMAGE_REPO}:{VERSION}")
+
+              # 2. The absence must be provable the way a consumer sees it. An
+              #    anonymous reader receives the manifest scope only for a
+              #    public repository, so MANIFEST_UNKNOWN proves both that the
+              #    repository is public and that the tag is absent.
+              status, body = manifest(registry_token(), VERSION)
+              if status == 200:
                   raise GuardError(
-                      f"inconclusive registry answer (HTTP {status}/{error_code(body)}) for the tag "
-                      f"{IMAGE_REPO}:{VERSION}; the publication is aborted"
+                      f"the tag {IMAGE_REPO}:{VERSION} already exists in the registry; refusing to overwrite published bytes"
                   )
+              if status in (401, 403):
+                  detail = "the repository does not exist yet, or it is private"
+                  action = "Create it as public before publishing."
+                  raise GuardError(f"{IMAGE_REPO} is not readable without credentials: {detail}. {action}")
+              if status != 404 or error_code(body) != "MANIFEST_UNKNOWN":
+                  verdict = f"HTTP {status}/{error_code(body)}"
+                  target = f"{IMAGE_REPO}:{VERSION}"
+                  raise GuardError(f"inconclusive registry answer ({verdict}) for {target}; the publication is aborted")
               print(f"registry guard passed: {IMAGE_REPO} is public and the tag {VERSION} is absent")
 
 
